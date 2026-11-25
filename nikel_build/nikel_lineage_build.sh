@@ -19,8 +19,8 @@
 # ---------------------------------------------------------------------------
 set -e
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOS="${LOS:-$HOME/lineage}"
-SHIFT_VENDOR="${SHIFT_VENDOR:-$HOME/nikel/shift-vendor}"
+LOS="${LOS_DIR:-${LOS:-$HOME/lineage}}"
+SHIFT_VENDOR="${SHIFT_VENDOR_DIR:-${SHIFT_VENDOR:-$HOME/nikel/shift-vendor}}"
 STOCK="${STOCK:-$HERE/stock-3x64}"
 export PATH="$HOME/bin:$PATH"
 
@@ -100,7 +100,7 @@ extract)
     fi
     [ -d "$STOCK/system" ] || { echo "missing $STOCK/system"; exit 1; }
     cd device/xiaomi/nikel
-    ./extract-files.sh "$SHIFT_VENDOR" "$STOCK" 2>&1 | tee "$HERE/extract.log"
+    bash ./extract-files.sh "$SHIFT_VENDOR" "$STOCK" 2>&1 | tee "$HERE/extract.log"
     nf=$(grep -c 'file not found' "$HERE/extract.log" || true)
     echo "files not found: $nf (should be 0; details in extract.log)"
     ;;
@@ -115,8 +115,12 @@ build)
     unset USE_CCACHE CCACHE_EXEC
     if [ "${NIKEL_CCACHE:-0}" = "1" ] && [ -x prebuilts/misc/linux-x86/ccache/ccache ]; then
         export USE_CCACHE=1
+        if [ -n "${NIKEL_CACHE:-}" ]; then
+            export CCACHE_DIR="$NIKEL_CACHE"
+            mkdir -p "$CCACHE_DIR"
+        fi
         prebuilts/misc/linux-x86/ccache/ccache -M 25G >/dev/null
-        echo "ccache: on (Lineage prebuilt)"
+        echo "ccache: on (Lineage prebuilt, dir=${CCACHE_DIR:-default})"
     else
         echo "ccache: off"
     fi
