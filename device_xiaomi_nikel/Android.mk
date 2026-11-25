@@ -21,7 +21,7 @@ LOCAL_POST_INSTALL_CMD := \
 include $(BUILD_PREBUILT)
 
 # Boot logo (MTK logo partition), flashed by the ROM zip: see releasetools.py
-$(call add-radio-file,radio/logo.bin)
+# $(call add-radio-file,radio/logo.bin)
 
 # Sub-directories last: their Android.mk files change LOCAL_PATH
 include $(call all-makefiles-under,$(LOCAL_PATH))
