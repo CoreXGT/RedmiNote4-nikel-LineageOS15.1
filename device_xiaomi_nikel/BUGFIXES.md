@@ -337,3 +337,23 @@ MENU@160/HOME@540/BACK@920 at y=2100).
 Fix: `init.nikel.rc` sets `tpd_em_debounce_time 20` on boot. Verified on
 device: airplane toggle with 149 radio URCs -> 0 ghost events (baseline:
 6 ghosts); real home press (271 ms) and swipe (145 ms) still pass.
+
+## 14. Accelerometer offset fixed: clear BMI160 HW offset + ignore HAL NVRAM cali (2026-11-30)
+Symptom: accelerometer read a constant offset of ~(8.6, 0.4, 7.5) m/s² on
+top of gravity (magnitude 19.2 instead of 9.8, wrong for every
+orientation); the same chip under MIUI showed only an axis swap with
+correct magnitude. Root cause was two layers, both in the BMI160 stack:
+1. The vendor driver defines SW_CALIBRATION, so
+   BMI160_ACC_ResetCalibration() never wrote the hardware offset
+   registers (0x71-0x77, accel x/y/z + enable bits; the values are
+   NVM-backed images that survive power cycles). Stale offsets from the
+   MIUI calibration were applied to every sample.
+2. The MTK sensor HAL restores an accelerometer calibration from NVRAM
+   ("NVRAM: write calibration done") and pushes it into the driver via
+   WriteCalibration; that stored calibration was written while the phone
+   was not flat, so it offsets every sample by up to ~1g.
+Fix (kernel overlay patch 0015-nikel-bmi160-reset-hw-offset.patch):
+ResetCalibration always zeroes the full 0x71-0x77 block, and
+WriteCalibration discards HAL calibration writes (dat = 0). Verified on
+device: flat on the table now reads (-0.55, 0.17, 10.15) m/s² (was
+(8.6, 0.4, 17.1)); reference phone reads (-0.15, 0.03, 9.50).
