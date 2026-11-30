@@ -57,29 +57,23 @@ on boot
     chown system system /sys/class/leds/button-backlight/brightness
     chmod 0664 /sys/class/leds/button-backlight/brightness
 
-# Trustonic t-base 302c (nikel's TEE, kernel gud/302c). Daemon command line
-# as in MIUI's init.trustonic.rc; the daemon reads its trustlets from the
-# fixed path /system/app/mcRegistry (a link to /vendor/app/mcRegistry, see
-# mcregistry/Android.mk).
+# Trustonic t-base 302c (nikel's TEE, kernel gud/302c).
+# The `mobicore` service itself is NOT defined here on purpose: it must come
+# from the late-imported /system/etc/init/nikel-fp.rc, which runs the
+# patched mcDriverDaemon (/system/bin, TA storage moved to
+# /data/misc/mcregistr) and creates that storage dir. A second `service
+# mobicore` in the ramdisk parses first and silently shadows nikel-fp.rc's
+# definition, which then starts the UNPATCHED /vendor/bin daemon whose
+# /data/app/mcRegistry storage is deleted by PackageManagerService at every
+# boot — enroll succeeds but verify/enroll persistence breaks (pattern /
+# fingerprint unlock always fails).
 on fs
-    mkdir /data/app/mcRegistry 0775 system system
-    mkdir /data/app/mcRegistry/TbStorage 0775 system system
     chmod 0600 /dev/mobicore
     chown system system /dev/mobicore
     chmod 0666 /dev/mobicore-user
     chown system system /dev/mobicore-user
     chmod 0666 /dev/t-base-tui
     chown system system /dev/t-base-tui
-
-# after mount_all (on fs, init.mt6797.rc), so /vendor/bin is there
-on post-fs
-    start mobicore
-
-service mobicore /vendor/bin/mcDriverDaemon -r /system/app/mcRegistry/020f0000000000000000000000000000.drbin -r /system/app/mcRegistry/05120000000000000000000000000000.drbin -r /system/app/mcRegistry/070b0000000000000000000000000000.drbin -r /system/app/mcRegistry/020b0000000000000000000000000000.drbin -r /system/app/mcRegistry/05070000000000000000000000000000.drbin -r /system/app/mcRegistry/04020000000000000000000000000000.drbin -r /system/app/mcRegistry/05230000000000000000000000000000.drbin
-    class core
-    user system
-    group system
-    oneshot
 
 # Fingerprint (FPC1145, TEE). MIUI's HAL reads /sys/bus/platform/devices/
 # soc:fpc_interrupt@0 (kernel nikel_fpc_irq) and keeps data in /data/fpc.

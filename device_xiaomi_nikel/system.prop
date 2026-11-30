@@ -175,13 +175,27 @@ ro.mtk_f2fs_enable=0
 # Needs patches/frameworks/opt/telephony (applied by nikel_lineage_build.sh).
 ro.telephony.disable_rc_switch=true
 
-# nikel: CDMA (MD3) off, single SIM by default. Slot 2 is 3G-only and 3G is
-# mostly gone; a second slot only triggered SIM-slot switching. Use
-# "adb shell setprop persist.radio.multisim.config dsds" to try dual SIM.
-persist.radio.multisim.config=ss
+# nikel: CDMA (MD3) off, dual SIM (DSDS) enabled. The stock modem
+# (MOLY.LR11.W1603_MD_MP_V13.18.P90) is dual-SIM capable; with "ss" only
+# slot 1 was served and IMEI2/slot-2 stayed invisible. With "dsds" both
+# slots register (gsm.sim.state=READY,READY) and Settings shows both IMEIs
+# from nvdata. Revert to "ss" if slot-2 3G-only switching causes issues.
+persist.radio.multisim.config=dsds
 
 # nikel: gsm0710muxd logs every frame by default and floods the radio log
 ril.mux.debuglog.enable=0
 
 # nikel: the MTK sensor HAL lists a pressure sensor (type 6) the phone does not have
 ro.sensors.hidden_types=6
+
+# nikel: load our fingerprint HAL wrapper (fingerprint.mt6797.so). Without this,
+# hw_get_module_by_class("fingerprint") only looks for fingerprint.default.so
+# (absent), so the @2.1 service never connects and Settings hides the menu.
+ro.hardware.fingerprint=mt6797
+
+# nikel: select the TEE-backed gatekeeper HAL for Goodix fingerprint enroll.
+# android.hardware.gatekeeper@1.0-service (passthrough) loads
+# vendor/lib64/hw/gatekeeper.mt6797.so; without this gatekeeperd falls back to
+# SoftGateKeeperDevice (all-zero key) and the Goodix TA rejects the auth token
+# with err 1058 ("token authenticate failed").
+ro.hardware.gatekeeper=mt6797

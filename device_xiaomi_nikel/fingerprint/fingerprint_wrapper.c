@@ -78,7 +78,11 @@ static const struct backend backends[] = {
 	/* MIUI V10.2.2.0.MBFCNXM lib64/hw/fingerprint.mt6797.so: HMI at
 	 * 0x19008, the flag is the first byte of .bss at 0x19140 */
 	{ "fpc", VENDOR_DIR "fpc_fingerprint.miui.so", 38848, 0x138 },
-	/* { "gdx", VENDOR_DIR "gf_fingerprint.miui.so" },   Goodix: later */
+	/* nikel: the real sensor is a Goodix on SPI0 (goodix,goodix-fp), not the
+	 * FPC1145. MIUI's gf_fingerprint.default.so is a 2.0 fingerprint HAL; the
+	 * wrapper bridges it to 2.1. No enrol-token workaround (Goodix uses the
+	 * TEE gatekeeper). */
+	{ "gdx", VENDOR_DIR "gf_fingerprint.default.so", 0, 0 },
 	/* { "lc",  VENDOR_DIR "fpsensor_fingerprint.miui.so" }, later */
 };
 
@@ -226,6 +230,7 @@ static void wrap_notify(const fingerprint_msg_t *in)
 	fingerprint_notify_t cb;
 
 	pthread_mutex_lock(&lock);
+	LOGI("vendor notify: type=%d", msg.type);
 	switch (msg.type) {
 	case FINGERPRINT_TEMPLATE_ENROLLING:
 		if (msg.data.enroll.samples_remaining == 0)
@@ -252,6 +257,189 @@ static void wrap_notify(const fingerprint_msg_t *in)
 		cb(&msg);
 }
 
+/*
+ * nikel: minimal IGoodixFingerprintDaemonCallback implementation.
+ * The MIUI gf lib never calls BpGoodixFingerprintDaemon::init() itself, so
+ * no daemon event receiver exists. init() needs a callback; the gf lib's
+ * own GoodixFingerprintDaemonCallbackProxy is internal. We provide this
+ * fake callback: the daemon calls its methods via the vtable; each method
+ * forwards to the wrapper's wrap_notify with a synthesized
+ * fingerprint_msg_t. The vtable layout must match
+ * android::IGoodixFingerprintDaemonCallback: onEnrollResult(long, int,
+ * int, int), onAcquired(long, int), onError(long, int),
+ * onRemoved(long, int, int), onAuthenticated(long, int, int,
+ * const unsigned char*, int), onEnumerate(long, const int*, const int*,
+ * int), onHbdKey(long, int), onHbdData(long, int, int, const int*, int),
+ * onTestCmd(long, int, const unsigned char*, int). ABI-coupled to the
+ * MIUI daemon build shipped in goodix/ - update if the daemon changes.
+ */
+struct fake_cb {
+	void *vtable;
+	void *incStrong;
+	void *decStrong;
+	void *incStrongAttempted;
+	void *onLastStrongRef;
+	void *onLastWeakRef;
+	void *onFirstRef;
+};
+
+static void fake_incStrong(const void *self, unsigned int n) { (void)self; (void)n; }
+static void fake_decStrong(const void *self) { (void)self; }
+static void fake_incStrongAttempted(const void *self, unsigned int n, const void *id) { (void)self; (void)n; (void)id; }
+static void fake_onLastStrongRef(const void *self, const void *id) { (void)self; (void)id; }
+static void fake_onLastWeakRef(const void *self, const void *id) { (void)self; (void)id; }
+static void fake_onFirstRef(const void *self) { (void)self; }
+
+static void fake_on_enroll_result(void *self, long dev, int fid, int gid, int rem)
+{
+	(void)self;
+	(void)dev;
+	(void)fid;
+	(void)gid;
+	(void)rem;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_TEMPLATE_ENROLLING;
+	msg.data.enroll.samples_remaining = rem;
+	msg.data.enroll.finger.fid = fid;
+	msg.data.enroll.finger.gid = gid;
+	wrap_notify(&msg);
+}
+
+static void fake_on_acquired(void *self, long dev, int acquired)
+{
+	(void)self;
+	(void)dev;
+	(void)acquired;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_ACQUIRED;
+	msg.data.acquired.acquired_info = acquired;
+	wrap_notify(&msg);
+}
+
+static void fake_on_error(void *self, long dev, int err)
+{
+	(void)self;
+	(void)dev;
+	(void)err;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_ERROR;
+	msg.data.error = err;
+	wrap_notify(&msg);
+}
+
+static void fake_on_removed(void *self, long dev, int fid, int gid, int rem)
+{
+	(void)self;
+	(void)dev;
+	(void)fid;
+	(void)gid;
+	(void)rem;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_TEMPLATE_REMOVED;
+	msg.data.removed.finger.fid = fid;
+	msg.data.removed.finger.gid = gid;
+	msg.data.removed.remaining_templates = rem;
+	wrap_notify(&msg);
+}
+
+static void fake_on_authenticated(void *self, long dev, int fid, int gid,
+				  const unsigned char *token, int len)
+{
+	(void)self;
+	(void)dev;
+	(void)fid;
+	(void)gid;
+	(void)token;
+	(void)len;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_AUTHENTICATED;
+	msg.data.authenticated.finger.fid = fid;
+	msg.data.authenticated.finger.gid = gid;
+	wrap_notify(&msg);
+}
+
+static void fake_on_enumerate(void *self, long dev, const int *fids,
+			      const int *gids, int n)
+{
+	(void)self;
+	(void)dev;
+	(void)fids;
+	(void)gids;
+	(void)n;
+	(void)self;
+	(void)dev;
+	fingerprint_msg_t msg;
+	memset(&msg, 0, sizeof(msg));
+	msg.type = FINGERPRINT_TEMPLATE_ENUMERATING;
+	msg.data.enumerated.remaining_templates = n;
+	wrap_notify(&msg);
+}
+
+static void fake_on_hbd_key(void *self, long dev, int key)
+{
+	(void)self;
+	(void)dev;
+	(void)key;
+}
+
+static void fake_on_hbd_data(void *self, long dev, int a, int b,
+			     const int *c, int d)
+{
+	(void)self;
+	(void)dev;
+	(void)a;
+	(void)b;
+	(void)c;
+	(void)d;
+}
+
+static void fake_on_test_cmd(void *self, long dev, int a,
+			     const unsigned char *b, int c)
+{
+	(void)self;
+	(void)dev;
+	(void)a;
+	(void)b;
+	(void)c;
+}
+
+static void *fake_cb_vtable[] = {
+	(void *)fake_on_enroll_result,
+	(void *)fake_on_acquired,
+	(void *)fake_on_error,
+	(void *)fake_on_removed,
+	(void *)fake_on_authenticated,
+	(void *)fake_on_enumerate,
+	(void *)fake_on_hbd_key,
+	(void *)fake_on_hbd_data,
+	(void *)fake_on_test_cmd,
+};
+
+static struct fake_cb fake_cb = {
+	fake_cb_vtable,
+	(void *)fake_incStrong,
+	(void *)fake_decStrong,
+	(void *)fake_incStrongAttempted,
+	(void *)fake_onLastStrongRef,
+	(void *)fake_onLastWeakRef,
+	(void *)fake_onFirstRef,
+};
+
 static int wrap_set_notify(struct fingerprint_device *dev, fingerprint_notify_t notify)
 {
 	(void)dev;
@@ -263,6 +451,17 @@ static int wrap_set_notify(struct fingerprint_device *dev, fingerprint_notify_t 
 
 		if (ret)
 			LOGE("set_notify failed: %d", ret);
+		else {
+			LOGI("set_notify: vendor callback armed");
+			/* nikel: verify the vendor lib actually stored our callback
+			 * in the device struct (offset of fingerprint_device::notify
+			 * after hw_device_t). If it did not, events never reach us. */
+			fingerprint_notify_t stored = *(fingerprint_notify_t *)
+				((char *)vendor + sizeof(struct hw_device_t));
+			LOGI("set_notify: stored=%p wrap_notify=%p %s",
+			     stored, (void *)wrap_notify,
+			     stored == wrap_notify ? "OK" : "MISMATCH");
+		}
 		return ret;
 	}
 }
@@ -282,6 +481,15 @@ static int wrap_enroll(struct fingerprint_device *dev, const hw_auth_token_t *to
 		       uint32_t gid, uint32_t timeout_sec)
 {
 	(void)dev;
+	/* nikel: re-arm the vendor callback on every enroll. The MIUI gf lib
+	 * caches its daemon binder proxy; if the daemon was restarted the proxy
+	 * is dead and GoodixBinderDiednotify::binderDied only rebinds the
+	 * service - it never calls set_notify_callback again, so results would
+	 * go into a dead proxy (BUGFIXES.md 12). Re-sending set_notify here
+	 * re-registers a live callback cheaply (it is a no-op when already
+	 * registered). */
+	if (client_notify)
+		vendor->set_notify(vendor, wrap_notify);
 	return vendor->enroll(vendor, token, gid, timeout_sec);
 }
 
@@ -431,7 +639,7 @@ static int wrap_open(const hw_module_t *module, const char *id, hw_device_t **de
 		return -EBUSY;
 	}
 
-	property_get("ro.boot.fpsensor", sensor, "fpc");
+	property_get("ro.boot.fpsensor", sensor, "gdx");
 	for (i = 0; i < sizeof(backends) / sizeof(backends[0]); i++)
 		if (!strcmp(sensor, backends[i].fpsensor))
 			be = &backends[i];
@@ -442,6 +650,27 @@ static int wrap_open(const hw_module_t *module, const char *id, hw_device_t **de
 
 	LOGI("open: sensor '%s', HAL %s", sensor, be->lib);
 	wait_for_tee();
+
+	/*
+	 * nikel: the Goodix HAL pulls in MIUI's 7.1 keymaster1, which needs the
+	 * 7.1 keymaster_messages/softkeymaster/keystore_binder symbols. The 8.1
+	 * system copies of those libs (same SONAME) lack the 7.1 symbols and are
+	 * picked first in the fingerprint HAL namespace, so dlopen(gf_fingerprint)
+	 * fails with "cannot locate symbol copy_size_and_data_from_buf". Preload
+	 * the vendor 7.1 copies RTLD_GLOBAL so libkeymaster1 binds to them.
+	 */
+	{
+		static const char * const preload[] = {
+			"/vendor/lib64/libkeymaster_messages.so",
+			"/vendor/lib64/libsoftkeymaster.so",
+			"/vendor/lib64/libsoftkeymasterdevice.so",
+			"/vendor/lib64/libkeystore_binder.so",
+			NULL,
+		};
+		int i;
+		for (i = 0; preload[i]; i++)
+			dlopen(preload[i], RTLD_NOW | RTLD_GLOBAL);
+	}
 
 	handle = dlopen(be->lib, RTLD_NOW);
 	if (!handle) {
@@ -475,6 +704,45 @@ static int wrap_open(const hw_module_t *module, const char *id, hw_device_t **de
 	vendor = (fingerprint_device_t *)vdev;
 	LOGI("sensor '%s': %s, device version 0x%x", sensor, be->lib,
 	      vdev->version);
+
+	/*
+	 * nikel: the MIUI Goodix gf lib never calls
+	 * BpGoodixFingerprintDaemon::init() itself (verified by REA: no
+	 * reference to the symbol, and at runtime the HAL has a single thread
+	 * - no daemon event receiver). init() creates that receiver thread and
+	 * registers the GoodixFingerprintDaemonCallbackProxy with
+	 * goodixfingerprintd; without it, enroll/verify results never reach
+	 * the HAL and the UI shows nothing (BUGFIXES.md 12).
+	 * The BpGoodixFingerprintDaemon object IS the g_service sp the gf lib
+	 * keeps (exported global, offset 0x31130 in gf_fingerprint.default.so).
+	 * Call init(g_service, proxy) where the proxy is the one the gf lib
+	 * created (also reachable via the device's notify path). We pass the
+	 * proxy the gf lib stored in g_service's callback slot: simplest is to
+	 * pass our own wrap_notify as the callback - init() only forwards it to
+	 * the daemon, and the gf lib's internal thread then calls the device
+	 * notify (wrap_notify) for each event.
+	 */
+	{
+		void *gf = dlopen(be->lib, RTLD_NOW | RTLD_NOLOAD);
+		void *blib = dlopen("libgoodixfingerprintd_binder.so",
+				    RTLD_NOW | RTLD_GLOBAL);
+		void (*init_fn)(void *, void *) = NULL;
+		void *g_service = NULL;
+
+		if (gf)
+			g_service = dlsym(gf, "g_service");
+		if (blib)
+			*(void **)(&init_fn) = dlsym(blib,
+				"_ZN7android25BpGoodixFingerprintDaemon4initERKNS_2spINS_32IGoodixFingerprintDaemonCallbackEEE");
+		if (init_fn && g_service) {
+			LOGI("calling BpGoodixFingerprintDaemon::init(g_service=%p)",
+			     g_service);
+			init_fn(g_service, &fake_cb);
+		} else {
+			LOGE("init not callable (fn=%p g_service=%p) - "
+			     "event receiver will not start", init_fn, g_service);
+		}
+	}
 
 	auth_flag = NULL;
 	if (be->auth_flag_lib_size) {
