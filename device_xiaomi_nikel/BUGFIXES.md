@@ -323,3 +323,17 @@ notify: authenticated`), fingerprints persist in
 0. MIUI shows the same (IMEI empty until the nvdata SELinux label fix:
 `chcon -R u:object_r:nvdata_file:s0 /nvdata` from TWRP). After a data wipe
 the label fix must be re-applied.
+## 13. Ghost touch on capacitive nav keys fixed via TP debounce (2026-11-30)
+Symptom: recent/home/back ghost-presses whenever the modem scans (after
+boot, airplane mode toggle, cell reselect). Reproduced on LOS 15.1 with
+the same signature as the LOS 14.1 investigation: real kernel touch
+events (getevent) at fixed key-zone coordinates x=160/540/920 with
+y=2100 (out of range, ABS_Y max is 1920), 8-10 ms pulses, starting
+<1 s after the modem re-scan. The stock FocalTech panel (ft5x0x,
+tpd_firmware_version=0,0 - firmware not readable, replacement panel)
+emits these; `tpd_em_debounce_time` was 0, so they passed straight
+through to the virtualkeys mapping (virtualkeys.mtk-tpd maps
+MENU@160/HOME@540/BACK@920 at y=2100).
+Fix: `init.nikel.rc` sets `tpd_em_debounce_time 20` on boot. Verified on
+device: airplane toggle with 149 radio URCs -> 0 ghost events (baseline:
+6 ghosts); real home press (271 ms) and swipe (145 ms) still pass.

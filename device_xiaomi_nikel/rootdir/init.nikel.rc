@@ -38,6 +38,14 @@ on boot
     chown system system /dev/irtx
     chmod 0660 /dev/irtx
 
+    # nikel: ghost touch on the capacitive nav keys. The FocalTech panel
+    # (ft5x0x, firmware not readable = 0,0) emits 8-10 ms fake taps at
+    # y=2100 (out of range) in the virtualkeys zones whenever the modem
+    # scans (boot PLMN search, airplane toggle, cell reselect). The stock
+    # debounce is 0, so they pass. 20 ms filters the ghosts; real presses
+    # (>50 ms) still pass.
+    write /sys/module/tpd_setting/parameters/tpd_em_debounce_time 20
+
     # Goodix fingerprint (nikel stock has gf_ta.axf in mcRegistry)
     chown system system /dev/goodix_fp
     chmod 0660 /dev/goodix_fp
