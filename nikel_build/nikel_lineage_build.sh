@@ -151,6 +151,14 @@ JSEC
         # never installed by mistake, and show both so the times can be compared.
         cp -f out/target/product/nikel/lineage-15.1-*-nikel.zip "$HERE/"
         echo "Copied to the project folder:"; ls -l "$HERE"/lineage-15.1-*-nikel.zip
+        # Housekeeping: target_files_intermediates is regenerated on EVERY
+        # build and is the single biggest disk consumer (~35 GB) — without
+        # this, one build fills the loop disk. The OTA zip and the zip inside
+        # out/ are duplicates (the final zip is safe in $HERE above).
+        rm -rf out/target/product/nikel/obj/PACKAGING/target_files_intermediates
+        rm -f  out/target/product/nikel/lineage_nikel-ota-*.zip
+        rm -f  out/target/product/nikel/lineage-15.1-*-nikel.zip
+        echo "Housekeeping: removed target_files_intermediates + OTA zip (~35 GB freed)"
     else
         echo; echo "BUILD FAILED (exit $rc). Log: $HERE/lineage-build.log"
         grep -nE "error:|FAILED:|Error [0-9]" "$HERE/lineage-build.log" | tail -20

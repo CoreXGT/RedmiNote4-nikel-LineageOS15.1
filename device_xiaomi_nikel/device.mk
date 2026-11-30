@@ -135,7 +135,9 @@ PRODUCT_PACKAGES += \
     goodixfingerprintd \
     fingerprintd \
     android.hardware.gatekeeper@1.0-service \
-    android.hardware.gatekeeper@1.0-impl
+    android.hardware.gatekeeper@1.0-impl \
+    fingerprint.goodix \
+    android.hardware.biometrics.fingerprint@2.1-service.goodix
 
 # ld.mc (md5 da91bbd0…): Kinibi's on-device trustlet linker. AOSP builds its
 # own mclinker as "ld.mc" (build/make/target/product/core_minimal.mk), which

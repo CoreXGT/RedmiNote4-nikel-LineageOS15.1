@@ -1,0 +1,325 @@
+# BUGFIXES — nikel (Redmi Note 4 MTK) on LineageOS 15.1
+
+English on purpose (public repo).
+
+## 11. Pattern/PIN "wrong" + fingerprint dead after tee1 was replaced (2026-11)
+
+### Symptoms
+- Enroll succeeds, but `locksettings verify --old <pattern>` always fails
+  silently; unlocking with the correct pattern says "wrong pattern".
+- TEE gatekeeper TA (`tlTeeGatekeeper` UUID 05060000, V005) loads and closes
+  cleanly on every call, but writes no throttle/failure records and never
+  creates the SFS root container (`/data/misc/mcregistr/00000000.rootcont`).
+- mcDriverDaemon at startup:
+  `Product ID is t-base-Mediatek-Armv8-Android-302C-V009-20160503_140233_47`
+  followed by two `(null)` lines (daemon's compatibility table does not know
+  V009), then
+  `ERROR: Cannot open /data/misc/mcregistr/07050500000000000000000000000000.tlbin`
+  (the SFS trustlet is generated at runtime by the RTM; it never is here).
+
+### Update 2026-11-27 — major correction after MIUI reflash test
+Flashing MIUI (nikel_global 9.3.21) on the SAME device (same tee1/tee2, still
+SHIFT V009) restored BOTH pattern unlock AND fingerprint. Conclusion: the TEE
+OS in tee1 is NOT the root cause — V009 pairs fine with the nikel userspace
+stack (daemon V006 + TA V005 + gatekeeper HAL). The remaining difference
+between working MIUI and broken LOS 15.1 is the KERNEL side: MIUI runs the
+nikel kernel (gud 302c driver V006 + nikel dtb), while the 15.1 build runs
+the SHIFT kernel (gud V010 + SHIFT dtb). Next experiment: build the 15.1
+boot.img with the nikel kernel (V006 driver + nikel dtb from
+/mnt/System/ROM-nikel/android_kernel_xiaomi_nikel) and keep the 15.1 system.
+
+(Side note from the same test: after LOS, /nvdata carries LOS SELinux labels
+(system_file); MIUI enforcing then fails to mount the modem FS (ccci_fsd
+stopped, IMEI unknown, SIM NOT_READY). Fix: `chcon -R u:object_r:nvdata_file:s0
+/nvdata` from a root recovery. Harmless for LOS, which is permissive.)
+
+### Root cause (original hypothesis — partially wrong, kept for the record)
+The device's `tee1`/`tee2` partitions contain **SHIFT5me's TEE OS
+(t-base 302C-V009)**, not nikel's. ROM flashing (MIUI, Lineage, LOS 14.1)
+never writes the TEE partitions, so the mismatch survives every reflash:
+
+    14.1 (works):   tee1 nikel (V005/V006 era) <-> gud 302c driver V006 <-> userspace V006
+    15.1 (broken):  tee1 SHIFT V009              <-> gud 302c driver V010 <-> userspace V006
+
+Experiments on the affected device:
+- `gud` V006 driver + TEE OS V009  -> driver fails to initialize, TEE dead,
+  bootloop (init watchdog reboot after ~170 s; no "MobiCore t-base-..." boot
+  banner). Restored by reflashing the stock 15.1 boot image.
+- `gud` V010 driver + TEE OS V009  -> TEE alive, enroll works, verify fails
+  (this BUGFIXES entry).
+
+The nikel TEE OS image is not shipped by Xiaomi in any fastboot ROM or OTA
+(checked nikel_global 9.3.21 / V10.2.1.0 images and the MIUI recovery zips:
+no tee1/tee2). A stock dump from any nikel device is required; TEE
+partitions are never written by ROM flashing, so a dump from any nikel
+(still MIUI, already LOS, whatever) contains the original TEE.
+
+### Fix (pending part)
+1. Obtain `tee1` + `tee2` stock nikel dumps (5 MiB each) from another nikel
+   device (e.g. via TWRP `adb pull` of
+   `/dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/tee1` and `tee2`).
+   Verify they are nikel's (expect V006-era strings, NOT `302C-V009`).
+2. Flash `tee1` + `tee2` (fastboot or dd from a custom recovery).
+3. Flash the 15.1 boot image built with the nikel `gud/302c` V006 driver
+   (prebuilt: `nikel-lineage-boot-V006.img` in nikel_build/) or build it:
+   copy `drivers/misc/mediatek/gud/{Kconfig,Makefile,Makefile.include,302c}`
+   from an nikel kernel tree (e.g.
+   `/mnt/System/ROM-nikel/android_kernel_xiaomi_nikel`) over the SHIFT
+   kernel tree and rebuild (`CONFIG_TRUSTONIC_TEE_VERSION="302c"` is already
+   in nikel_defconfig; the V006 `ops.c` needs `set_cpus_allowed_ptr` +
+   `&CPU_MASK_CPU0` on 3.18.60).
+4. Wipe data, set a new pattern, verify.
+
+### Related fixes already in this tree (15.1)
+- `mcDriverDaemon`: the patched daemon (md5 6edae50d..., TA storage in
+  `/data/misc/mcregistr`) ships from `goodix/`; the stock daemon entry was
+  removed from `proprietary-files-nikel.txt` (PM deletes /data/app/mcRegistry
+  at every boot).
+- `service mobicore` is defined only in
+  `goodix/system/etc/init/nikel-fp.rc`; the ramdisk duplicate in
+  `rootdir/init.nikel.rc` was removed (it shadowed the patched daemon).
+- `ld.mc` (Kinibi on-device trustlet linker) must be nikel's blob
+  (md5 da91bbd0...), shipped via PRODUCT_COPY_FILES from `goodix/`;
+  `patches/build/make/0001-kinibi-remove-aosp-ld-mc-nikel-ships-its-own.patch`
+  removes Android 8.1's own mclinker `ld.mc` from PRODUCT_PACKAGES.
+  (Without this the TEE links trustlets with the wrong linker; the symptom
+  is the same "enroll ok, verify fails".)
+
+## 12. Pattern/PIN fixed via software gatekeeper; fingerprint still blocked by kernel (2026-11-29)
+
+### Ground truth from MIUI (the working reference)
+MIUI 9.3.21 was flashed (boot+system, `fastboot flash` from the global images
+folder) and re-tested with a data wipe: pattern, fingerprint and (after the
+nvdata label fix) IMEI all worked. Key observation: on MIUI, `/data/app/
+mcRegistry/` contains ONLY `TbStorage/05060000.../` — no `00000000.rootcont`
+and no generated `07050500...tlbin`. This DISPROVES the SFS/rootcont storage
+theory from §11: the Kinibi gatekeeper TA works fine without any rootcont
+file. The userspace TEE stack on MIUI is byte-identical to ours (same md5s:
+mcDriverDaemon 6edae50d, ld.mc da91bbd0, gatekeeper HALs, TAs), so the
+difference is NOT userspace either.
+
+### The actual fix for pattern/PIN: software gatekeeper fallback
+On LOS 15.1 the HIDL gatekeeper HAL (`android.hardware.gatekeeper@1.0-service`
++ `gatekeeper.mt6797.so`) loads the Kinibi TA `tlTeeGatekeeper` fine, but
+`gatekeeperd` verify always fails silently (TA session opens and closes in
+3-5 ms, no error). Android 8.1's `gatekeeperd` has a built-in software
+fallback (`system/core/gatekeeperd/gatekeeperd.cpp`: "falling back to software
+GateKeeper" when `IGatekeeper::getService()` fails).
+
+This is now the DEFAULT in the tree: `device.mk` no longer builds/installs
+`android.hardware.gatekeeper@1.0-service` (PRODUCT_PACKAGES entry removed),
+so the service never starts and gatekeeperd falls back automatically. On an
+already-flashed device the same effect is achieved by renaming (reversible):
+
+```
+mv /system/vendor/etc/init/android.hardware.gatekeeper@1.0-service.rc{,.bak}
+mv /system/vendor/bin/hw/android.hardware.gatekeeper@1.0-service{,.bak}
+mv /system/vendor/lib64/hw/gatekeeper@1.0-impl.so{,.bak}
+mv /system/vendor/lib/hw/gatekeeper@1.0-impl.so{,.bak}
+```
+
+After reboot, logcat shows `gatekeeperd: falling back to software GateKeeper`,
+pattern/PIN enroll+verify work normally (scrypt-based, no TEE). This is the
+standard AOSP configuration for devices without a working TEE gatekeeper.
+
+### Dual SIM (fixed in tree)
+`system.prop` now sets `persist.radio.multisim.config=dsds` (was `ss`). The
+stock modem (MOLY.LR11.W1603_MD_MP_V13.18.P90, md1img partition) is dual-SIM
+capable; with `ss` only slot 1 was served (SIM2 invisible, IMEI2 showed the
+same value as IMEI1 via iphonesubinfo - a framework reporting quirk; Settings
+shows the correct per-slot IMEIs from nvdata). With `dsds` both slots
+register (`gsm.sim.state=READY,READY`, two operators in
+`gsm.sim.operator.numeric`). On an already-flashed device:
+`setprop persist.radio.multisim.config dsds` (persist prop, survives reboot).
+
+### Fingerprint on 15.1: ROOT CAUSE FOUND via TEE tracing (2026-11-29)
+Earlier notes blamed "gud/302d + Kinibi V009 kernel mismatch". That was WRONG
+twice over:
+
+1. The SHIFT V010 kernel image (strings on the decompressed Image) contains
+   `../drivers/misc/mediatek/gud/302c/gud/MobiCoreDriver/mem.c` - V010 uses
+   gud **302c**, the same driver as nikel/MIUI (diff nikel vs SHIFT 302c is
+   only set_cpus_allowed_ptr for 3.18.60 + extra TlcTui files). No driver
+   mismatch exists.
+2. strace of the enroll path shows goodixfingerprintd (pid) registers the
+   TCI buffers directly on /dev/mobicore-user (MC_IO_REG_WSM nr 6, then
+   MC_IO_UNREG_WSM nr 7) while mcDriverDaemon performs the actual TA invoke
+   loop on /dev/mobicore (MC_IO_RESOLVE_WSM nr 0xf, LOCK/UNLOCK nr 8/9,
+   YIELD nr 3 x ~2300, NSIQ nr 4 x ~870). **Every ioctl returns 0** - the
+   kernel/driver layer is healthy. The TEE MobiCore logger (dmesg, tag
+   `[378:mc_log]`) then shows the real failure from inside the TA:
+
+     [GF_TA][DEBUG][gf_ta] [gf_ta_enroll] enter, group_id:0
+     [GF_TA][ERR][gf_ta] [gf_ta_enroll] token authenticate failed
+     [GF_TA][DEBUG][gf_ta] [gf_ta_enroll] exit, err:1058
+
+So enroll was rejected by the Goodix TA because the **gatekeeper auth token
+could not be authenticated**. With the software gatekeeper active, tokens are
+generated by SoftGateKeeperDevice in userspace (scrypt) and the TA (which
+validates them against the TEE-held key, same mechanism on MIUI) can never
+accept them. The 00000422/1058 and 000003eb codes seen in TeeGpClient are the
+TA's own response codes relayed back, not kernel errors.
+
+### Why the HW gatekeeper never worked on this build (the real bug)
+With HW gatekeeper "active" (pre-2026-11-29) gatekeeperd verify failed
+silently. Re-enabling the HAL on 2026-11-29 exposed the true cause in logcat:
+
+    E android.hardware.gatekeeper@1.0-service: Could not get passthrough
+      implementation for android.hardware.gatekeeper@1.0::IGatekeeper/default.
+    W hwservicemanager: getTransport: Cannot find entry
+      android.hardware.gatekeeper@1.0::IGatekeeper/default in either
+      framework or device manifest.
+    W gatekeeperd: falling back to software GateKeeper
+
+The SHIFT tree shipped only the passthrough *service* binary, never the
+`android.hardware.gatekeeper@1.0-impl.so` (the AOSP shim in
+hardware/interfaces/gatekeeper/1.0/default/Gatekeeper.cpp that wraps the
+legacy libhardware module via hw_get_module("gatekeeper") ->
+gatekeeper.mt6797.so -> Kinibi tlTeeGatekeeper TA), AND the device manifest
+entry for android.hardware.gatekeeper was removed ("software gatekeeper
+until Trustonic"). The HW gatekeeper therefore never registered - not once,
+on any boot of this ROM.
+
+### Fix in the tree (gatekeeper HW restored)
+- `device.mk`: PRODUCT_PACKAGES re-adds `android.hardware.gatekeeper@1.0-service`
+  and adds `android.hardware.gatekeeper@1.0-impl` (AOSP shim; builds from
+  hardware/interfaces/gatekeeper/1.0/default).
+- `manifest.xml`: android.hardware.gatekeeper entry restored
+  (transport passthrough arch 32+64).
+- `system.prop`: `ro.hardware.gatekeeper=mt6797` was already correct.
+- `goodix/vendor/{lib,lib64}/hw/gatekeeper.mt6797.so`: already shipped.
+
+On the device (until the next build is flashed), the same can be tested by
+pushing the impl .so to /system/vendor/lib64/hw/ and re-adding the manifest
+entry. NOTE: any lockscreen credential enrolled while the software
+gatekeeper was active must be re-enrolled after switching to HW - a HW
+verify of a software-enrolled handle fails (different token format).
+
+If the HW gatekeeper path works (verify succeeds, logcat shows no "falling
+back to software"), the fingerprint enroll token becomes TEE-signed and the
+Goodix TA "token authenticate failed" should disappear. If it does not, the
+remaining variable is inside the tlTeeGatekeeper TA interaction, traceable
+with the same tools (strace + MobiCore dmesg logger).
+
+### Fingerprint event delivery: the MIUI gf lib never starts its receiver (2026-11-29, deep trace)
+After the gatekeeper fix above, the Goodix TA accepted enroll (token
+authentication passed - the MobiCore dmesg logger showed
+`[GF_TA][gf_ta_enroll] exit, err:0` and `onEnrollResult(rem=11..0)` in
+logcat), but the Settings UI still showed nothing. A full runtime trace
+(strace of goodixfingerprintd, the @2.1-service and fingerprintd, plus the
+MobiCore TEE logger and REA/Ghidra analysis of the MIUI blobs) pinned the
+break inside the MIUI Goodix userspace stack:
+
+1. The daemon (goodixfingerprintd) produces results and sends them via
+   binder to the registered IGoodixFingerprintDaemonCallback.
+2. The gf lib (gf_fingerprint.default.so) loads, `set_notify` stores the
+   wrapper's callback correctly (verified: `stored=wrap_notify OK`), but
+   the lib NEVER calls BpGoodixFingerprintDaemon::init() (no reference to
+   the symbol in the binary; at runtime the HAL service has a single
+   thread - no daemon event receiver). init() is what creates the receiver
+   thread and registers the callback proxy with the daemon.
+3. Calling init() from the wrapper with a fake callback crashes in
+   RefBase::incStrong (sp<> needs a real RefBase object); the gf lib's own
+   GoodixFingerprintDaemonCallbackProxy is internal and not reachable.
+4. GoodixBinderDiednotify::binderDied (REA pseudocode) only rebinds
+   g_service - it never re-registers the callback, so a daemon restart
+   also breaks delivery until the HAL service is restarted.
+
+Status: fingerprint enroll/verify now pass the TEE (gatekeeper HW +
+token auth OK - the original 1058/00000422 is GONE), but the MIUI gf lib
+event receiver is never started, so results never reach the framework.
+The remaining work is to start that receiver (call init() with the gf
+lib's own proxy, or patch the gf lib), which needs the MIUI source or a
+binary patch - not possible from the wrapper alone. Pattern/PIN (HW
+gatekeeper) and dual-SIM are fully working in the tree.
+
+### Fingerprint receiver: gf lib init path is broken on 8.1 (2026-11-30, patch attempt)
+After the gatekeeper fix, enroll passes the TEE (`err:0`, `rem=11..0`) but
+results never reach the UI. REA + strace + LD_PRELOAD hook experiments
+showed:
+- The gf lib creates GoodixFingerprintDaemonCallbackProxy (hook on its ctor
+  fires) but NEVER calls setDevice() or BpGoodixFingerprintDaemon::init()
+  on it - the daemon event receiver thread is never started.
+- Calling init() from the proxy ctor hook crashes in
+  BpGoodixFingerprintDaemon::init()+148 (sp<> on a not-yet-fully-
+  constructed proxy / null g_service).
+- Calling setDevice()+init() from a setDevice hook is impossible: the gf
+  lib never calls setDevice either.
+- The gf lib's GoodixBinderDiednotify::binderDied only rebinds g_service,
+  never re-registers the callback.
+Conclusion: the MIUI gf lib's init path is incomplete for Android 8.1
+(MIUI 7.1 lib on 8.1). A binary patch adding setDevice+init at the right
+point (after open, with a fully constructed proxy) is the remaining
+option, but every attempt so far crashed - the lib needs its source or a
+careful Ghidra patch. Pattern/PIN (HW gatekeeper) and dual-SIM are fully
+working; fingerprint is blocked at this last userspace step.
+
+### Fingerprint HAL 2.1 full implementation (2026-11-30, WORKING)
+The fingerprint UI delivery is fixed by a full HAL 2.1 implementation
+(`device/xiaomi/nikel/goodix/fingerprint/`) that talks to the Goodix
+daemon via `libgoodixfingerprintd_binder.so` - no gf lib 2.0 wrapper, no
+LD_PRELOAD hook:
+- `fingerprint.goodix.so` (HIDL 2.1 `IBiometricsFingerprint`) + service
+  `android.hardware.biometrics.fingerprint@2.1-service.goodix` (links the
+  HAL .cpp directly, `registerAsService`).
+- `get_daemon()`: dlopen the gf lib, read its `HMI` global (the
+  `hw_module_t`), call `HMI.methods->open()` - this runs the gf lib's
+  internal `getService()` (which crashes if called in isolation) and
+  creates the `BpGoodixFingerprintDaemon` + callback proxy + setDevice.
+  Then read `g_service`/`g_device` globals.
+- `setNotify()`: register a REAL local binder callback with the daemon and
+  start the libbinder thread pool (see the next section for the full
+  reconstruction of the daemon callback protocol).
+- `forward_notify()`: converts incoming daemon callback events
+  (`fingerprint_msg_t`: enroll/removed/authenticated/acquired/error/
+  enumerated) to the HAL 2.1 `IBiometricsFingerprintClientCallback`
+  (onEnrollResult/onRemoved/onAuthenticated/onAcquired/onError/
+  onEnumerate).
+- Preload `libkeymaster_messages.so` (RTLD_GLOBAL) before the binder lib -
+  `libkeymaster1.so` needs its symbols.
+### Fingerprint UI delivery FIXED: daemon callback reconstructed (2026-11-30, FINAL)
+The MIUI `GoodixFingerprintDaemonCallbackProxy` (C1Ev) approach never
+delivered events: it is a remote-proxy style object whose `asBinder()`
+returns null, so `BpGoodixFingerprintDaemon::init()` sent
+`writeStrongBinder(null)` and the daemon stored a NULL callback - events
+were logged by the daemon but never transacted (proven by a BRK patch on
+`BnGoodixFingerprintDaemonCallback::onTransact` that never fired). A
+plain `BBinder` subclass crashed in `IInterface::asBinder` (vtable
+mismatch - `init()` requires an `IInterface`-derived object).
+The fix is a full reconstruction of the daemon callback interface in the
+tree (`IGoodixFingerprintDaemonCallback.h`), reverse-engineered from
+`libgoodixfingerprintd_binder.so` (no public source exists - checked
+GitHub):
+- descriptor `android.hardware.fingerprint.IGoodixFingerprintDaemonCallback`
+  (string literal at .rodata 0x27598).
+- 9 methods / transaction codes 1..9 from the mangled symbols and the
+  jump table in `BnGoodixFingerprintDaemonCallback::onTransact`
+  (@ 0x12248): 1 onEnrollResult(devId, fid, gid, remaining),
+  2 onAcquired(devId, info), 3 onAuthenticated(devId, fid, gid, hatLen,
+  hat[hatLen]), 4 onError(devId, error), 5 onRemoved(devId, fid, gid),
+  6 onEnumerate(devId, fids[], gids[], count), 7 onTestCmd, 8 onHbdData,
+  9 onHbdKey. Each handler does `checkInterface` first.
+- `GoodixCallback : BnGoodixFingerprintDaemonCallback` (a REAL local
+  `BBinder` with a valid `IInterface` base) overrides the methods and
+  forwards to `forward_notify()`; `BnInterface<IGoodixFingerprintDaemon-
+  Callback>::onAsBinder()` returns the local binder so
+  `init(g_service, &sp<>)` gives the daemon a valid handle.
+- `setNotify()` calls `android::ProcessState::self()->startThreadPool()`
+  after `init()` - the main thread serves /dev/hwbinder only, a libbinder
+  looper thread (`Binder:<pid>_1`) is required to receive the daemon's
+  transactions.
+Verified on device (full chain): framework sees `Fingerprint HAL id: 256`,
+`set_notify_callback` OK, `setActiveGroup(0, /data/system/users/0/fpdata)`
+ret=0, enroll shows UI progress
+(`callback: enroll fid=... rem=11..0`), unlock works
+(`authenticate -> onTransact code=3 -> authenticated fid=... ->
+notify: authenticated`), fingerprints persist in
+`data/system/users/0/settings_fingerprint.xml`.
+`ro.hardware.fingerprint=goodix` (build.prop). The old
+`fingerprint.mt6797` wrapper + `gf_init_hook.so` are no longer loaded.
+
+### IMEI on 15.1 (known limitation)
+`iphonesubinfo` on 8.1 has no getMeid; slot 1 returns the same IMEI as slot
+0. MIUI shows the same (IMEI empty until the nvdata SELinux label fix:
+`chcon -R u:object_r:nvdata_file:s0 /nvdata` from TWRP). After a data wipe
+the label fix must be re-applied.

@@ -30,6 +30,8 @@ Nothing in these scripts touches the phone. Flashing is always a separate, manua
 
 The proprietary files (`stock-3x64` and SHIFT's vendor image) are **not** part of any of the repositories and must not be uploaded anywhere. `proprietary-files.txt` and `proprietary-files-nikel.txt` in the device tree list exactly which files are taken from each.
 
+`nikel-lineage-trees.tar.gz` is packed from `device_xiaomi_nikel/` in this repository (paths rewritten to `device/xiaomi/nikel/...`); repack it whenever the device tree changes.
+
 ## 1. Kernel
 
 Put `nikel_setup_and_build.sh` and `nikel-kernel-overlay.tar.gz` in the project folder, then run:

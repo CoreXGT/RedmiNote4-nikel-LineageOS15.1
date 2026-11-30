@@ -191,7 +191,7 @@ ro.sensors.hidden_types=6
 # nikel: load our fingerprint HAL wrapper (fingerprint.mt6797.so). Without this,
 # hw_get_module_by_class("fingerprint") only looks for fingerprint.default.so
 # (absent), so the @2.1 service never connects and Settings hides the menu.
-ro.hardware.fingerprint=mt6797
+ro.hardware.fingerprint=goodix
 
 # nikel: select the TEE-backed gatekeeper HAL for Goodix fingerprint enroll.
 # android.hardware.gatekeeper@1.0-service (passthrough) loads

@@ -101,7 +101,9 @@ cd "$KERNEL"
 # registration) always applies cleanly and the BOE injection below is repeatable
 # across runs. Only 0001 touches this file, so resetting it is safe.
 LCM_LIST=drivers/misc/mediatek/lcm/mt65xx_lcm_list.c
-git checkout -- "$LCM_LIST" 2>/dev/null || true
+# Reset the LCM list to the pristine upstream (not HEAD: a local commit may
+# already carry the BOE registration, which would make patch 0001 fail).
+git checkout origin/shift-8.0-mtk -- "$LCM_LIST" 2>/dev/null || git checkout -- "$LCM_LIST" 2>/dev/null || true
 # Apply every nikel patch from the overlay (0001 panel list, 0002 CW2015 hook, ...).
 # A patch that is already in the tree (earlier run) is detected and skipped.
 for P in "$OV"/0*.patch; do
