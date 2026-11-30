@@ -357,3 +357,17 @@ ResetCalibration always zeroes the full 0x71-0x77 block, and
 WriteCalibration discards HAL calibration writes (dat = 0). Verified on
 device: flat on the table now reads (-0.55, 0.17, 10.15) m/s² (was
 (8.6, 0.4, 17.1)); reference phone reads (-0.15, 0.03, 9.50).
+
+## 15. Compass 180 degrees wrong fixed: yas537 identity axis conversion (2026-11-30)
+Symptom: the compass pointed roughly opposite to the real heading (yaw
+~158-180 degrees off) while a reference phone facing the same direction
+was correct. The YAS537 magnetometer driver takes its axis conversion
+from the device tree `cust_mag@0 direction = <0x2>`, and in
+hwmsen_get_convert() direction 2 is sign(-,-,+) - a 180 degree rotation
+about Z. The yamaha537 is mounted in the standard orientation, so the
+conversion must be the identity (direction 0).
+Fix (kernel overlay 0016-nikel-mag-direction-identity.patch): the DT
+direction is set to 0 and yas537.c forces the identity conversion
+regardless of the DT value. Verified on device: the rotation vector is
+now ~identity when the phone faces the same direction as the reference
+phone, and the compass heading matches.
