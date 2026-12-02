@@ -462,5 +462,8 @@ returns false, and TetherPreferenceController.isAvailable() hides the entry.
 The MTK WiFi driver (CONSYS_MT6797) brings the softAP up on wlan0 (no separate
 hostapd service; wifi.interface=wlan0), so the regex must match wlan0.
 Fix (device overlay): overlay/frameworks/base/core/res/res/values/config.xml
-sets config_tether_wifi_regexs to wlan0. isTetheringSupported() becomes true and
-the "Hotspot & tethering" menu appears; the hotspot can then be turned on.
+sets config_tether_wifi_regexs to ap\\d (the MTK softAP comes up as ap0, not
+wlan0), plus config_tether_usb_regexs=rndis\\d and
+config_tether_bluetooth_regexs=bnep\\d/bt-pan/bt-dun (values mirror the
+known-good nikel device tree). isTetheringSupported() becomes true and the
+"Hotspot & tethering" menu appears; the hotspot can then be turned on.
