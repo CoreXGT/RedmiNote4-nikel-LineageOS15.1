@@ -334,7 +334,8 @@ tpd_firmware_version=0,0 - firmware not readable, replacement panel)
 emits these; `tpd_em_debounce_time` was 0, so they passed straight
 through to the virtualkeys mapping (virtualkeys.mtk-tpd maps
 MENU@160/HOME@540/BACK@920 at y=2100).
-Fix: `init.nikel.rc` sets `tpd_em_debounce_time 20` on boot. Verified on
+Fix: `init.nikel.rc` sets `tpd_em_debounce_time 30` on boot (raised from
+20 ms after an occasional longer ghost slipped through). Verified on
 device: airplane toggle with 149 radio URCs -> 0 ghost events (baseline:
 6 ghosts); real home press (271 ms) and swipe (145 ms) still pass.
 
