@@ -417,3 +417,19 @@ Fix (kernel overlay 0017-nikel-goodix-fp-pinctrl.patch): the
 reset_low), interrupt-parent=<&eintc>, interrupts=<86 1>, debounce=<86 0>,
 and the pinctrl states are added under &pio. Verified on device: /dev/goodix_fp
 is created, the HAL opens it, and enroll/unlock work again.
+
+## 18. Fingerprint still fails after pinctrl fix: GPIO86 IRQ conflict with nikel_fpc_irq (2026-12-02)
+Symptom: after 0017 the goodix HAL got further (gf_hal_device_open reached
+get_fw_info/reset_chip/download_cfg) but GF_IOC_INIT still failed with
+"GF_IOC_INIT ioctl failed" and /dev/goodix_fp was removed.
+Root cause: two drivers claim the same GPIO86 IRQ. The goodix fingerprint
+node (soc/fingerprint@) has interrupts=<86 1>, and the FPC1145 helper
+nikel_fpc_irq (soc/fpc_interrupt@0, added by 0012) also has
+interrupts=<86 1> and fpc,irq-gpio=<&pio 0x56 0x0>. /proc/interrupts shows
+"mt-eint 9 fpc_irq" already held by nikel_fpc_irq, so the goodix driver's
+request_threaded_irq(86) returns EBUSY and GF_IOC_INIT fails.
+Fix (kernel overlay 0018-nikel-disable-fpc-irq-conflict.patch): set
+soc/fpc_interrupt@0 status="disabled" so nikel_fpc_irq no longer claims
+GPIO86; the goodix driver then owns the IRQ and GF_IOC_INIT succeeds.
+(The FPC1145 is not present on this unit; the goodix sensor is the one that
+responds to the HAL.)
