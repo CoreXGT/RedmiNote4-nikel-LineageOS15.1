@@ -102,3 +102,13 @@ on post-fs-data
 # Restart the HAL together with cameraserver so both start clean.
 on property:init.svc.cameraserver=restarting
     restart camerahalserver
+
+# nikel: the MTK RIL sets gsm.baseband.capability=1023 (0x3FF, 2G/3G only) at
+# boot. The framework builds Settings > Mobile networks > "Preferred network
+# type" from that bitmask (Phone.isNetworkTypeSupported does a bitwise-AND with
+# the modem RadioCapability), so LTE/4G is hidden from the dropdown even though
+# the modem camps on LTE. Override to 16383 (0x3FFF) which includes the LTE bit
+# so 4G/LTE shows up as a selectable option. Fires whenever the RIL (re)sets the
+# stock 1023 value; setting 16383 does not re-match the trigger, so no loop.
+on property:gsm.baseband.capability=1023
+    setprop gsm.baseband.capability 16383

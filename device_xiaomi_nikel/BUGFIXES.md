@@ -434,3 +434,21 @@ soc/fpc_interrupt@0 status="disabled" so nikel_fpc_irq no longer claims
 GPIO86; the goodix driver then owns the IRQ and GF_IOC_INIT succeeds.
 (The FPC1145 is not present on this unit; the goodix sensor is the one that
 responds to the HAL.)
+
+## 19. LTE/4G missing from "Preferred network type" dropdown (2026-12-02)
+Symptom: Settings > Mobile networks > Preferred network type only lists 3G and
+2G for both SIMs, no LTE/4G, even though the modem registers and camps on LTE
+(gsm.network.type=LTE, mRilDataRadioTechnology=14(LTE)). After the user set the
+3-card to 3G (mode 0) and the card had no 3G, it fell back to 2G and LTE could
+not be re-selected because the option is absent.
+Root cause: the framework builds the dropdown from the modem capability bitmask.
+Phone.isNetworkTypeSupported() (frameworks/opt/telephony .../Phone.java) does a
+bitwise-AND of the modem RadioCapability.raf with the requested type. The MTK
+RIL sets gsm.baseband.capability=1023 (0x3FF, 2G/3G only) at boot, so the LTE
+bit is not advertised and Settings hides 4G. The modem itself supports LTE; the
+preferred_network_mode is already 9 (LTE_GSM_WCDMA_AUTO) for all slots.
+Fix (init.nikel.rc): `on property:gsm.baseband.capability=1023` ->
+`setprop gsm.baseband.capability 16383` (0x3FFF, includes the LTE bit). Fires
+whenever the RIL (re)sets the stock 1023; setting 16383 does not re-match, so no
+loop. This only affects the advertised capability (the selectable list); the
+modem's actual RAT behaviour is unchanged.
