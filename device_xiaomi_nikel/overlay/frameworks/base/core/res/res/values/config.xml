@@ -46,4 +46,14 @@
 
     <!-- 4100 mAh -->
     <integer name="config_lowBatteryWarningLevel">15</integer>
+
+    <!--
+        WiFi tethering (hotspot). The MTK WiFi driver brings up the softAP on
+        wlan0, so the framework needs a tether regex for it; the AOSP default
+        is empty, which makes ConnectivityManager.isTetheringSupported()
+        return false and Settings hides the "Hotspot & tethering" entry.
+    -->
+    <string-array name="config_tether_wifi_regexs">
+        <item>wlan0</item>
+    </string-array>
 </resources>

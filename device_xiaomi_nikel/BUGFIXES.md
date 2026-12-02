@@ -452,3 +452,15 @@ sets config_enabled_lte=true, so the list is built from
 enabled_networks_choices / enabled_networks_4g_choices and LTE/4G reappears.
 (An earlier attempt to override gsm.baseband.capability was reverted: the RIL
 advertises the modem capability, not that property, so it had no effect.)
+
+## 20. Hotspot / WiFi tethering missing from Settings (2026-12-02)
+Symptom: no "Hotspot & tethering" entry in Settings > Network & Internet, so the
+WiFi hotspot could not be enabled.
+Root cause: the AOSP default config_tether_wifi_regexs is empty and the device
+overlay did not set it. ConnectivityManager.isTetheringSupported() therefore
+returns false, and TetherPreferenceController.isAvailable() hides the entry.
+The MTK WiFi driver (CONSYS_MT6797) brings the softAP up on wlan0 (no separate
+hostapd service; wifi.interface=wlan0), so the regex must match wlan0.
+Fix (device overlay): overlay/frameworks/base/core/res/res/values/config.xml
+sets config_tether_wifi_regexs to wlan0. isTetheringSupported() becomes true and
+the "Hotspot & tethering" menu appears; the hotspot can then be turned on.
