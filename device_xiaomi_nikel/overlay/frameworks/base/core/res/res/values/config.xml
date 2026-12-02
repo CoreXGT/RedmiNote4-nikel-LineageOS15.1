@@ -66,4 +66,19 @@
         <item>"bt-pan"</item>
         <item>"bt-dun"</item>
     </string-array>
+
+    <!-- Double-tap to wake (kernel glance_gesture node present) -->
+    <bool name="config_supportDoubleTapWake">true</bool>
+
+    <!-- Multi-user (up to 4 users) -->
+    <bool name="config_enableMultiUserUI">true</bool>
+    <integer name="config_multiuserMaximumUsers">4</integer>
+
+    <!-- Miracast / WiFi Display (Cast) -->
+    <bool name="config_enableWifiDisplay">true</bool>
+
+    <!-- Notification LED: green, 500 ms on / 2000 ms off -->
+    <color name="config_defaultNotificationColor">#ff00ff00</color>
+    <integer name="config_defaultNotificationLedOn">500</integer>
+    <integer name="config_defaultNotificationLedOff">2000</integer>
 </resources>

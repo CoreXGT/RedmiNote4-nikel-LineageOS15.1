@@ -467,3 +467,19 @@ wlan0), plus config_tether_usb_regexs=rndis\\d and
 config_tether_bluetooth_regexs=bnep\\d/bt-pan/bt-dun (values mirror the
 known-good nikel device tree). isTetheringSupported() becomes true and the
 "Hotspot & tethering" menu appears; the hotspot can then be turned on.
+
+## 21. Enable optional features via device overlay (2026-12-02)
+Added to overlay/frameworks/base/core/res/res/values/config.xml:
+- config_supportDoubleTapWake=true (kernel glance_gesture node present)
+- config_enableMultiUserUI=true + config_multiuserMaximumUsers=4
+- config_enableWifiDisplay=true (Miracast/Cast)
+- config_defaultNotificationColor=#ff00ff00, LedOn=500, LedOff=2000
+Added to overlay/lineage-sdk/lineage/res/res/values/config.xml:
+- config_deviceHardwareWakeKeys=64 (volume rocker wakes; power key failing)
+LED notification/charging already enabled via config_deviceLightCapabilities=11.
+Not enabled (verified unsupported / not present):
+- config_show_camera_laser_sensor: no laser/ToF (vl53) sensor on nikel. The
+  rear S5K3L8 has PDAF (phase detection), which is a sensor-driver feature and
+  works automatically - it is NOT the laser-sensor bool.
+- config_wifi_wakeup_available: the MTK WiFi driver exposes no wakeup
+  (wlan0 device power/wakeup empty), so WiFi wake-on would not function.
