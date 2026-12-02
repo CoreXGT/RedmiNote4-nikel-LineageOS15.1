@@ -476,6 +476,12 @@ Added to overlay/frameworks/base/core/res/res/values/config.xml:
 - config_defaultNotificationColor=#ff00ff00, LedOn=500, LedOff=2000
 Added to overlay/lineage-sdk/lineage/res/res/values/config.xml:
 - config_deviceHardwareWakeKeys=64 (volume rocker wakes; power key failing)
+Kernel (overlay 0019-nikel-kpd-volume-wake.patch): the MTK kpd driver
+(drivers/input/keyboard/mediatek/kpd.c) never registered a wakeup source and
+disabled the keypad on suspend (kpd_pdrv_suspend -> enable_kpd(0)), so volume
+keys could not wake from deep sleep. The patch adds
+device_init_wakeup(&pdev->dev, true) + device_init_wakeup(&input->dev, true)
+and keeps the keypad enabled during suspend. Volume up/down now wake the device.
 LED notification/charging already enabled via config_deviceLightCapabilities=11.
 Not enabled (verified unsupported / not present):
 - config_show_camera_laser_sensor: no laser/ToF (vl53) sensor on nikel. The
