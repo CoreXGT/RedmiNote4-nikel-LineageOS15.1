@@ -397,3 +397,23 @@ Fix (device tree only, no RIL blob change):
 Verified on device: `gsm.network.type=Unknown,LTE`, data
 `IN_SERVICE` on `14(LTE)`, ccmni0 gets an IP and 8.8.8.8 pings 3/3.
 Requires a boot.img rebuild (cmdline) plus the system.prop change.
+
+## 17. Fingerprint broken after kernel rebuild fixed: restore goodix pinctrl/IRQ in DT (2026-12-02)
+Symptom: after a kernel rebuild the fingerprint stopped working - the HAL
+returned SYS_EINVAL (-22) and `startAuthentication failed` in a loop.
+Root cause: the goodix fingerprint HAL opens /dev/goodix_fp, created by the
+goodix kernel driver. The driver's GF_IOC_INIT needs an IRQ, but the live DT
+node `soc/fingerprint@` (compatible mediatek,goodix-fp) had lost its
+pinctrl/interrupts, so gf_irq = 0, GF_IOC_INIT failed, and the daemon's
+GF_IOC_REMOVE deleted /dev/goodix_fp. The HAL then could not open it and
+g_service stayed NULL.
+The kernel tree is re-extracted on every build, and the base
+SHIFT5me_mt6797.dts has a bare `goodix_fp: fingerprint@ { compatible = ... }`
+with no pinctrl; the pinctrl states live in SHIFT5me.dts (not compiled for
+nikel), so the accel/mag kernel rebuild silently dropped them.
+Fix (kernel overlay 0017-nikel-goodix-fp-pinctrl.patch): the
+`goodix_fp: fingerprint@` node gets pinctrl-names/pinctrl-0..5
+(fingerprint_irq, miso_spi, miso_pullhigh, miso_pulllow, reset_high,
+reset_low), interrupt-parent=<&eintc>, interrupts=<86 1>, debounce=<86 0>,
+and the pinctrl states are added under &pio. Verified on device: /dev/goodix_fp
+is created, the HAL opens it, and enroll/unlock work again.
