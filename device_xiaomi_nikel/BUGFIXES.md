@@ -441,14 +441,14 @@ Symptom: Settings > Mobile networks > Preferred network type only lists 3G and
 (gsm.network.type=LTE, mRilDataRadioTechnology=14(LTE)). After the user set the
 3-card to 3G (mode 0) and the card had no 3G, it fell back to 2G and LTE could
 not be re-selected because the option is absent.
-Root cause: the framework builds the dropdown from the modem capability bitmask.
-Phone.isNetworkTypeSupported() (frameworks/opt/telephony .../Phone.java) does a
-bitwise-AND of the modem RadioCapability.raf with the requested type. The MTK
-RIL sets gsm.baseband.capability=1023 (0x3FF, 2G/3G only) at boot, so the LTE
-bit is not advertised and Settings hides 4G. The modem itself supports LTE; the
-preferred_network_mode is already 9 (LTE_GSM_WCDMA_AUTO) for all slots.
-Fix (init.nikel.rc): `on property:gsm.baseband.capability=1023` ->
-`setprop gsm.baseband.capability 16383` (0x3FFF, includes the LTE bit). Fires
-whenever the RIL (re)sets the stock 1023; setting 16383 does not re-match, so no
-loop. This only affects the advertised capability (the selectable list); the
-modem's actual RAT behaviour is unchanged.
+Root cause: the dropdown is built by com.android.phone.MobileNetworkSettings
+(packages/services/Telephony). For a GSM phone it picks the entries array based
+on R.bool.config_enabled_lte; that bool is declared false in
+packages/services/Telephony/res/values/config.xml, so it selects
+enabled_networks_except_lte_choices (no LTE/4G entry). The modem and the RIL are
+fine - preferred_network_mode is already 9 (LTE_GSM_WCDMA_AUTO) for all slots.
+Fix (device overlay): overlay/packages/services/Telephony/res/values/config.xml
+sets config_enabled_lte=true, so the list is built from
+enabled_networks_choices / enabled_networks_4g_choices and LTE/4G reappears.
+(An earlier attempt to override gsm.baseband.capability was reverted: the RIL
+advertises the modem capability, not that property, so it had no effect.)
