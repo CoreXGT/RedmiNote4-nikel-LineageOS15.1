@@ -371,3 +371,29 @@ direction is set to 0 and yas537.c forces the identity conversion
 regardless of the DT value. Verified on device: the rotation vector is
 now ~identity when the phone faces the same direction as the reference
 phone, and the compass heading matches.
+
+## 16. No 3G/LTE, stuck on EDGE fixed: enable RIL LTE support + radio capability switch (2026-12-02)
+Symptom: mobile data only ever attached on GSM/EDGE even though both SIM
+slots and the network support LTE (SIM1 Telkomsel 2G/3G/LTE, SIM2 2G/LTE).
+Root cause is two-layered, both in the vendor RIL:
+1. `librilutilsmtk.so` exports `isLteSupport()` which is literally
+   `atoi(property_get("ro.boot.opt_lte_support", "0"))`. nikel's LK does
+   not pass that property, so `isLteSupport()` returned 0 and the RIL only
+   ever sent `AT+ERAT=2,0` (2G-only) - the modem never scanned 3G/LTE.
+2. With `ro.telephony.disable_rc_switch=true` the framework's radio
+   capability switch was a no-op (the SHIFT RIL "fails" the requests when
+   `isLteSupport()` is 0, and the retries keep the radio off). That also
+   made the framework filter the preferred network type 9 (global) down to
+   0 because the modem's advertised RAF (65544) has no LTE bit in AOSP's
+   encoding.
+Fix (device tree only, no RIL blob change):
+- BoardConfig.mk: add `androidboot.opt_lte_support=1` to
+  BOARD_KERNEL_CMDLINE (androidboot.* arg, kept within the LK budget) so
+  `ro.boot.opt_lte_support=1` and `isLteSupport()` returns 1.
+- system.prop: `ro.telephony.disable_rc_switch=false` so the capability
+  switch runs; with `isLteSupport()=1` the requests now succeed
+  ("Already in requested configuration") and the framework negotiates the
+  LTE-capable RAT (RIL sends `AT+ERAT=6,4`).
+Verified on device: `gsm.network.type=Unknown,LTE`, data
+`IN_SERVICE` on `14(LTE)`, ccmni0 gets an IP and 8.8.8.8 pings 3/3.
+Requires a boot.img rebuild (cmdline) plus the system.prop change.

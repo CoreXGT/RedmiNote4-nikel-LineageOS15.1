@@ -173,7 +173,13 @@ ro.mtk_f2fs_enable=0
 # nikel: Lineage's AOSP telephony and SHIFT's MediaTek RIL cannot agree on
 # moving 4G between SIM slots; the attempt loops and keeps the radio off.
 # Needs patches/frameworks/opt/telephony (applied by nikel_lineage_build.sh).
-ro.telephony.disable_rc_switch=true
+# NOTE: this must stay false. The RIL only fails the radio-capability requests
+# when isLteSupport() is 0 (ro.boot.opt_lte_support unset, see BoardConfig.mk).
+# With androidboot.opt_lte_support=1 isLteSupport() is 1 and the capability
+# switch succeeds ("Already in requested configuration"), so the framework can
+# negotiate the LTE-capable RAT. Setting this back to true would keep the modem
+# on 2G/EDGE.
+ro.telephony.disable_rc_switch=false
 
 # nikel: CDMA (MD3) off, dual SIM (DSDS) enabled. The stock modem
 # (MOLY.LR11.W1603_MD_MP_V13.18.P90) is dual-SIM capable; with "ss" only
