@@ -412,7 +412,7 @@ The kernel tree is re-extracted on every build, and the base
 SHIFT5me_mt6797.dts has a bare `goodix_fp: fingerprint@ { compatible = ... }`
 with no pinctrl; the pinctrl states live in SHIFT5me.dts (not compiled for
 nikel), so the accel/mag kernel rebuild silently dropped them.
-Fix (kernel overlay 0017-nikel-goodix-fp-pinctrl.patch): the
+Fix (kernel overlay 0017-nikel-fingerprint.patch): the
 `goodix_fp: fingerprint@` node gets pinctrl-names/pinctrl-0..5
 (fingerprint_irq, miso_spi, miso_pullhigh, miso_pulllow, reset_high,
 reset_low), interrupt-parent=<&eintc>, interrupts=<86 1>, debounce=<86 0>,
@@ -429,9 +429,11 @@ nikel_fpc_irq (soc/fpc_interrupt@0, added by 0012) also has
 interrupts=<86 1> and fpc,irq-gpio=<&pio 0x56 0x0>. /proc/interrupts shows
 "mt-eint 9 fpc_irq" already held by nikel_fpc_irq, so the goodix driver's
 request_threaded_irq(86) returns EBUSY and GF_IOC_INIT fails.
-Fix (kernel overlay 0018-nikel-disable-fpc-irq-conflict.patch): set
+Fix (merged into kernel overlay 0017-nikel-fingerprint.patch): set
 soc/fpc_interrupt@0 status="disabled" so nikel_fpc_irq no longer claims
 GPIO86; the goodix driver then owns the IRQ and GF_IOC_INIT succeeds.
+(0017 and the former 0018 are now one fingerprint patch; 0018 is now the
+volume-wake kpd patch.)
 (The FPC1145 is not present on this unit; the goodix sensor is the one that
 responds to the HAL.)
 
@@ -470,13 +472,12 @@ known-good nikel device tree). isTetheringSupported() becomes true and the
 
 ## 21. Enable optional features via device overlay (2026-12-02)
 Added to overlay/frameworks/base/core/res/res/values/config.xml:
-- config_supportDoubleTapWake=true (kernel glance_gesture node present)
 - config_enableMultiUserUI=true + config_multiuserMaximumUsers=4
 - config_enableWifiDisplay=true (Miracast/Cast)
 - config_defaultNotificationColor=#ff00ff00, LedOn=500, LedOff=2000
 Added to overlay/lineage-sdk/lineage/res/res/values/config.xml:
 - config_deviceHardwareWakeKeys=64 (volume rocker wakes; power key failing)
-Kernel (overlay 0019-nikel-kpd-volume-wake.patch): the MTK kpd driver
+Kernel (overlay 0018-nikel-kpd-volume-wake.patch): the MTK kpd driver
 (drivers/input/keyboard/mediatek/kpd.c) never registered a wakeup source and
 disabled the keypad on suspend (kpd_pdrv_suspend -> enable_kpd(0)), so volume
 keys could not wake from deep sleep. The patch adds
@@ -489,6 +490,27 @@ Not enabled (verified unsupported / not present):
   works automatically - it is NOT the laser-sensor bool.
 - config_wifi_wakeup_available: the MTK WiFi driver exposes no wakeup
   (wlan0 device power/wakeup empty), so WiFi wake-on would not function.
+- config_supportDoubleTapWake (DT2W): removed. The framework flag was set, but
+  the MTK power HAL does not implement setFeature(DOUBLE_TAP_TO_WAKE) (no-op),
+  and the glance_gesture driver requires the SCP DSP + firmware, which is not
+  present on this device. See section 26.
+
+## 26. Double-tap to wake (DT2W) not feasible on this ROM (2026-12-05)
+
+Tried to enable DT2W (config_supportDoubleTapWake). The framework flag and the
+Settings.Secure double_tap_to_wake=1 were already set, and the DT has
+glance_gesture@0 / wake_gesture@0 nodes, but the feature cannot work:
+- The MTK power HAL (vendor.mediatek.hardware.power@1.1-service) does not
+  implement setFeature(POWER_FEATURE_DOUBLE_TAP_TO_WAKE) - the binary has no
+  reference to it, so the framework's nativeSetFeature is a no-op.
+- The mediatek,glance_gesture driver (situation/glance_gesture) is not built
+  (MTK_GLGHUB=n) and, even if enabled, it requires the SCP sensor hub
+  (sensor_get_data_from_hub(ID_GLANCE_GESTURE)) and MTK_TINYSYS_SCP_SUPPORT.
+- The SCP is a MediaTek DSP that needs firmware, which is not present on this
+  device (vendor from SHIFT does not ship it).
+So enabling the kernel configs alone would not help. Removed
+config_supportDoubleTapWake from the framework overlay (it only caused a no-op
+call and a false impression that DT2W was enabled).
 
 ## 22. Custom boot animation from a video (2026-12-05)
 
@@ -543,3 +565,80 @@ init (fs_mgr) reads `zramsize=` and sets /sys/block/zram0/disksize, then
 mkswap + swapon at boot. Verified manually: `echo 1073741824 >
 /sys/block/zram0/disksize; mkswap /dev/block/zram0; swapon /dev/block/zram0`
 shows 1048572k swap in /proc/swaps.
+
+## 24. Off-charging (KPOC): no battery UI, device heats up (2026-12-05/06)
+
+Symptom: with the device powered off and the charger plugged in, the MI boot
+logo appears and stays (no charging animation). Worse, the device gets hot in
+this state.
+What was tried (all documented so nobody repeats it):
+1. AOSP `service charger` (as root): it launches, inits the display and healthd
+   reports charging, but it draws to the MTK triple-buffered fb0 (virtual_size
+   1088x5760 = 3 x 1920) and the image is never scanned out, so the screen is
+   blank. The AOSP charger is not compatible with this MTK framebuffer.
+2. MTK `kpoc_charger` from the SHIFT5me base ROM (native mt6797, Android 8.1),
+   with its libshowlogo.so / libsysenv_system.so. It detects charging correctly
+   (usb/online=1, ADC_Charger_Voltage ~4850 > 2499) but then crashes with
+   SIGSEGV inside libshowlogo while building the render surface (MTK
+   gralloc/fb0 incompatibility in charger mode). init restarts it every ~5 s,
+   and that crash/restart loop keeps the SoC and display busy, which is what
+   heats the device.
+3. Adding a /logo symlink and the logo fstab entry did not help (the crash is
+   the gralloc render surface, not the logo data).
+4. The Sony mt6757 kpoc_charger (from another device) must NOT be used - it is a
+   different chipset and segfaults immediately.
+Final decision: the off-charging UI is DISABLED. rootdir/init.nikel.rc's
+`on charger` blanks the backlight and does not start kpoc_charger, so the CPU can
+suspend and the device stays cool while the PMIC keeps charging. To boot, unplug
+the charger and press power (normal boot). The kpoc_charger service definition is
+kept but `disabled` (and not started), so re-enabling the animation later is a
+one-line change. The kpoc binaries are still installed by device.mk.
+Note: off-mode-charge must be 1 in the para partition (LK env) for the device to
+enter KPOC at all; it is already 1 on this unit. This is a minor feature - every
+other hardware/firmware bug is fixed and verified.
+
+## 25. SD card not detected: msdc1 probe fails on missing insert_cfg pinctrl (2026-12-05)
+
+Symptom: an inserted microSD card was not readable - no /storage/sdcard1, no
+mmcblk1 in /proc/partitions, only mmc0 (internal eMMC) in /sys/class/mmc_host.
+The card itself was fine; the SD host controller never probed.
+Root cause: the mtk-msdc driver (drivers/mmc/host/mediatek/mt6797/msdc_io.c)
+requires a pinctrl state named "insert_cfg" for removable hosts (pdev->id==1,
+host_function==MSDC_SD) to put the card-detect pin in EINT mode. The nikel.dts
+msdc1@11240000 node only had the MTK-specific pinctl/pinctl_sdr* properties and
+no pinctrl-names, so pinctrl_lookup_state(pinctrl, "insert_cfg") failed and
+probe returned -1 ("Cannot find pinctrl insert_cfg!"). Other MT6797 devices
+(e.g. SHIFT5me.dts) define pinctrl-names="default","insert_cfg" plus the
+mmc1_ins_cfg node; nikel was missing both.
+Fix (kernel overlay 0019-nikel-msdc1-insert-cfg.patch): add
+pinctrl-names="default","insert_cfg" with pinctrl-0/pinctrl-1 to the msdc1 node
+and add the mmc1_pins_insert_default / mmc1_pins_insert_cfg pinctrl nodes under
+&pio (card-detect GPIO67 as EINT6, matching the cd-gpios=<&pio 0x43 0x0> and
+msdc1_ins@0 interrupts=<0x43 0x8>). Verified the DTS compiles (DTC nikel.dtb).
+
+Follow-up: with probe fixed the card was detected (mmcblk1, 31GB) but every read
+timed out (CMD13 error -110) because the node forced SDR104 @ 200MHz. The same
+0019 patch now also drops the sd-uhs-sdr12/25/50/104 modes and lowers
+max-frequency to 50MHz (0x2faf080), forcing plain high-speed so the card can be
+read. (If 50MHz is still marginal, drop to 25MHz / 0x17d7840.)
+
+## 27. exFAT SD card support (2026-12-05)
+
+With the msdc1 fix (0019) the card is detected and readable at 50MHz, but the
+stock SHIFT kernel has no exFAT driver (only FAT/VFAT/MSDOS), so Android reports
+the volume "unmountable" and offers to format. The card is exFAT (LABEL="disk",
+32GB) with important data - do NOT format.
+Fix (kernel overlay 0020-nikel-exfat.patch): add the Samsung exfat-linux driver
+(fs/exfat/, already 3.18-adapted, taken from the sibling
+android_kernel_xiaomi_nikel tree) and wire it in:
+- fs/Kconfig: source "fs/exfat/Kconfig"
+- fs/Makefile: obj-$(CONFIG_EXFAT_FS) += exfat/
+- nikel_defconfig: CONFIG_EXFAT_FS=y
+Also enabled NTFS (CONFIG_NTFS_FS=y; driver already in fs/ntfs/) in the same
+0020 patch, so exFAT, NTFS and FAT32 (CONFIG_FAT_FS/VFAT already on) are all
+readable.
+Note: the MTK vold mounts exFAT as filesystem type "sdfat" (not "exfat"), so the
+driver's file_system_type.name was changed to "sdfat" to match; without this vold
+fails with "failed to mount ... No such device" (request_module fs-sdfat).
+Verified: fs/exfat/ compiles cleanly (LD exfat.o) and 0020 applies on a pristine
+tree. After rebuild the exFAT card mounts and the data is accessible.

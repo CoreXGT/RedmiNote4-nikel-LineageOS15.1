@@ -67,9 +67,6 @@
         <item>"bt-dun"</item>
     </string-array>
 
-    <!-- Double-tap to wake (kernel glance_gesture node present) -->
-    <bool name="config_supportDoubleTapWake">true</bool>
-
     <!-- Multi-user (up to 4 users) -->
     <bool name="config_enableMultiUserUI">true</bool>
     <integer name="config_multiuserMaximumUsers">4</integer>

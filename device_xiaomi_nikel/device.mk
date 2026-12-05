@@ -40,6 +40,14 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/keylayout/mtk-tpd-kpd.kl:system/usr/keylayout/mtk-tpd-kpd.kl
 
+# nikel: off-charging (KPOC) - MTK kpoc_charger from the SHIFT5me base ROM
+# (native mt6797, Android 8.1) plus the libs its libshowlogo links against.
+# Started by init.nikel.rc's `on charger` (see there).
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/kpoc/kpoc_charger:system/bin/kpoc_charger \
+    $(LOCAL_PATH)/kpoc/libshowlogo.so:system/lib/libshowlogo.so \
+    $(LOCAL_PATH)/kpoc/libsysenv_system.so:system/lib/libsysenv_system.so
+
 # NVRAM mountpoints inside system/vendor (see init.nikel.rc)
 PRODUCT_PACKAGES += \
     nikel_vendor_mountpoints

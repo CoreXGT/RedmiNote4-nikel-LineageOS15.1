@@ -102,3 +102,31 @@ on post-fs-data
 # Restart the HAL together with cameraserver so both start clean.
 on property:init.svc.cameraserver=restarting
     restart camerahalserver
+
+# nikel: off-charging (KPOC). The AOSP /sbin/charger draws to the MTK
+# triple-buffered fb0 (virtual_size 1088x5760) and stays blank. The SHIFT5me
+# base ROM, whose KPOC works, uses MTK's kpoc_charger instead, so use that
+# native mt6797 binary (from SHIFT5me /system/bin) together with its
+# libshowlogo.so / libsysenv_system.so libs (installed to /system/lib).
+# In charger mode /system is not mounted, and init.rc's `on charger`
+# (class_start charger) runs before this file's `on charger`, so the service
+# is `disabled` (skipped by class_start) and started explicitly here after
+# /system is mounted. libshowlogo reads the raw MTK `logo` partition.
+on charger
+    mount ext4 /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/system /system ro wait
+    # libshowlogo reads the raw MTK logo partition via /logo; mount_all (which
+    # creates the emmc symlink) does not run in charger mode, so create it here.
+    symlink /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/logo /logo
+    # Off-charging UI (kpoc_charger) is DISABLED: it crashes inside libshowlogo
+    # (MTK gralloc/fb0 incompatibility) and init's restart loop keeps the SoC and
+    # display busy, which heats the device. Instead blank the backlight and let
+    # the CPU suspend; the PMIC keeps charging safely. To boot, unplug the
+    # charger and press power. (To re-enable the animation, start kpoc_charger.)
+    write /sys/class/leds/lcd-backlight/brightness 0
+
+service kpoc_charger /system/bin/kpoc_charger
+    class charger
+    disabled
+    user root
+    group root graphics
+    seclabel u:r:charger:s0

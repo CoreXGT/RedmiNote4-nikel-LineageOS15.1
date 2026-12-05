@@ -9,6 +9,9 @@
 #
 # Safe to run again: finished steps are skipped. Nothing here touches a phone.
 set -e
+# AOSP ckati/ninja open many files; the default soft limit (1024) is too low
+# and fails with "Too many open files". Raise it (hard limit is much higher).
+ulimit -n 16384 2>/dev/null || true
 
 # The folder this script sits in; the overlay is expected next to it.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
