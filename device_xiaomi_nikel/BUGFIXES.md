@@ -521,3 +521,25 @@ Build on the device for testing:
     adb push bootanimation.zip /system/media/bootanimation.zip
     adb shell chmod 644 /system/media/bootanimation.zip
     adb reboot
+
+## 23. 1 GB swap (zram) for the 2 GB RAM variant (2026-12-05)
+
+nikel has a 2 GB RAM variant (MemTotal ~2.7 GB) that can get tight. Added a
+1 GB compressed RAM swap via zram in rootdir/fstab.mt6797:
+
+    /dev/block/zram0  none  swap  defaults  zramsize=1073741824
+
+Why zram and not a disk swap file:
+- /data is encrypted (FDE, `encryptable=.../metadata`), so a swap file there
+  is not viable (it would live inside the encrypted partition and could not be
+  enabled before /data is decrypted).
+- There is no free partition for a dedicated swap partition, and repartitioning
+  is unsafe (the forbidden bootloader/modem/NVRAM partitions are adjacent).
+- zram is the standard Android swap: LZ4-compressed pages in RAM
+  (CONFIG_ZRAM=y, CONFIG_ZRAM_LZ4_COMPRESS=y). 1 GB zram typically holds
+  ~2-3 GB of data, so it is faster and flash-friendlier than disk swap.
+
+init (fs_mgr) reads `zramsize=` and sets /sys/block/zram0/disksize, then
+mkswap + swapon at boot. Verified manually: `echo 1073741824 >
+/sys/block/zram0/disksize; mkswap /dev/block/zram0; swapon /dev/block/zram0`
+shows 1048572k swap in /proc/swaps.
