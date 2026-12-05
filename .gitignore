@@ -1,0 +1,7 @@
+nikel_build/*.tar.gz
+nikel_build/*.zip
+nikel_build/*.log
+nikel_build/*.img
+nikel_build/*.bak*
+nikel_build/local-key*
+nikel_build/nikel-Image.gz-dtb*

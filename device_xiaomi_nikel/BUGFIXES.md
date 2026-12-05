@@ -489,3 +489,35 @@ Not enabled (verified unsupported / not present):
   works automatically - it is NOT the laser-sensor bool.
 - config_wifi_wakeup_available: the MTK WiFi driver exposes no wakeup
   (wlan0 device power/wakeup empty), so WiFi wake-on would not function.
+
+## 22. Custom boot animation from a video (2026-12-05)
+
+Replaced the stock story boot animation with a custom 9.8 s seamless loop
+rendered from a 1080x1920 30 fps MP4. Installed via the existing
+`TARGET_BOOTANIMATION` in BoardConfig.mk (bootanimation/bootanimation.zip).
+
+Two non-obvious pitfalls that made the first attempts look like a slideshow
+(images flashing in random order, not smooth):
+
+1. Frame format / rate: this device's bootanimation is tuned for **JPEG frames
+   at 15 fps, 1080x1920** (the stock zip is JPEG @ 15 fps). 1080x1920 PNG
+   frames (~650 KB each) are too heavy to decode at 30/20 fps during boot
+   (CPU ~1.2 GHz, `interactive`), so frames were dropped. Lowering PNG fps did
+   not help because the bottleneck was PNG decode, not the content rate.
+   Fix: render JPEG frames (`ffmpeg -vf fps=15 -q:v 4`) and set
+   `desc.txt` to `1080 1920 15`.
+
+2. Frame file names must be **zero-padded** (`000.jpg`, `001.jpg`, ...).
+   bootanimation sorts entries alphabetically, so `1.jpg, 10.jpg, 100.jpg...`
+   played out of order (looked like random stills). Zero-padded names sort
+   correctly.
+
+desc.txt used:
+    1080 1920 15
+    p 0 0 part0
+
+Build on the device for testing:
+    adb root && adb remount
+    adb push bootanimation.zip /system/media/bootanimation.zip
+    adb shell chmod 644 /system/media/bootanimation.zip
+    adb reboot
