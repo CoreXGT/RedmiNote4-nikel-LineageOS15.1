@@ -46,7 +46,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/kpoc/kpoc_charger:system/bin/kpoc_charger \
     $(LOCAL_PATH)/kpoc/libshowlogo.so:system/lib/libshowlogo.so \
-    $(LOCAL_PATH)/kpoc/libsysenv_system.so:system/lib/libsysenv_system.so
+    $(LOCAL_PATH)/kpoc/libsysenv_system.so:system/lib/libsysenv_system.so \
+    $(LOCAL_PATH)/rootdir/blank_backlight.sh:system/bin/blank_backlight.sh
 
 # NVRAM mountpoints inside system/vendor (see init.nikel.rc)
 PRODUCT_PACKAGES += \

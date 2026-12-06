@@ -587,15 +587,24 @@ What was tried (all documented so nobody repeats it):
    the gralloc render surface, not the logo data).
 4. The Sony mt6757 kpoc_charger (from another device) must NOT be used - it is a
    different chipset and segfaults immediately.
-Final decision: the off-charging UI is DISABLED. rootdir/init.nikel.rc's
-`on charger` blanks the backlight and does not start kpoc_charger, so the CPU can
-suspend and the device stays cool while the PMIC keeps charging. To boot, unplug
-the charger and press power (normal boot). The kpoc_charger service definition is
-kept but `disabled` (and not started), so re-enabling the animation later is a
-one-line change. The kpoc binaries are still installed by device.mk.
-Note: off-mode-charge must be 1 in the para partition (LK env) for the device to
-enter KPOC at all; it is already 1 on this unit. This is a minor feature - every
-other hardware/firmware bug is fixed and verified.
+Final decision: disable KPOC entirely so a powered-off device + charger boots
+straight to Android (no stuck logo, no heat). Set off-mode-charge=0 in the LK
+env via /proc/lk_env (the MTK sysenv driver, backing store = the para
+partition, mmcblk0p2):
+    echo off-mode-charge=0 > /proc/lk_env      # root, once
+This is the same fix used on LOS 14.1 and it is PERMANENT (LK reads the para env
+with a valid CRC; a raw dd to para is overwritten by LK, but /proc/lk_env is
+not). rootdir/init.nikel.rc also re-applies it on every boot
+(`on boot: write /proc/lk_env off-mode-charge=0`) so it survives a fresh para /
+anyone else's build. With off-mode-charge=0 the device boots normally to the
+homescreen when charged while off; charging still works (the PMIC charges
+regardless of the OS). The kpoc_charger / blank_backlight service definitions are
+kept but `disabled` (not started), so the KPOC animation can be re-enabled later
+by setting off-mode-charge=1 and starting kpoc_charger.
+Note: do NOT try to make SELinux Enforcing on this build - it was developed in
+Permissive and the vendor MTK sepolicy is incomplete; `setenforce 1` causes an
+OOM/panic reboot (wpa_supplicant retry loop). Stay Permissive. This is a minor
+feature - every other hardware/firmware bug is fixed and verified.
 
 ## 25. SD card not detected: msdc1 probe fails on missing insert_cfg pinctrl (2026-12-05)
 

@@ -118,11 +118,20 @@ on charger
     # creates the emmc symlink) does not run in charger mode, so create it here.
     symlink /dev/block/platform/mtk-msdc.0/11230000.msdc0/by-name/logo /logo
     # Off-charging UI (kpoc_charger) is DISABLED: it crashes inside libshowlogo
-    # (MTK gralloc/fb0 incompatibility) and init's restart loop keeps the SoC and
-    # display busy, which heats the device. Instead blank the backlight and let
-    # the CPU suspend; the PMIC keeps charging safely. To boot, unplug the
-    # charger and press power. (To re-enable the animation, start kpoc_charger.)
-    write /sys/class/leds/lcd-backlight/brightness 0
+    # (MTK gralloc/fb0) and init's restart loop keeps the SoC/display busy, which
+    # heats the device. Instead blank the backlight a few seconds after boot (the
+    # display driver's late_resume turns it back on otherwise) and let the CPU
+    # suspend; the PMIC keeps charging safely. To boot, unplug + press power.
+    start blank_backlight
+
+# Blank the backlight once the display driver has finished resuming (see above).
+service blank_backlight /system/bin/blank_backlight.sh
+    class charger
+    disabled
+    oneshot
+    user root
+    group root
+    seclabel u:r:charger:s0
 
 service kpoc_charger /system/bin/kpoc_charger
     class charger
@@ -130,3 +139,10 @@ service kpoc_charger /system/bin/kpoc_charger
     user root
     group root graphics
     seclabel u:r:charger:s0
+
+# nikel: force off-mode-charge=0 so a powered-off device + charger boots
+# straight to Android (the KPOC charging UI crashes on this MTK fb0 and its
+# restart loop heats the device). Persisted via /proc/lk_env (backing store =
+# the para partition); LK reads it on the next boot.
+on boot
+    write /proc/lk_env off-mode-charge=0

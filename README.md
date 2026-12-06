@@ -35,7 +35,7 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 | Compass (YAS537) | ✅ |  |
 | IR blaster | ❓ | untested |
 | capacitive-key light | ✅ |  |
-| Fingerprint | ⚠️ | FPC1145->partial<br> Godix ->work  |
+| Fingerprint | ⚠️ | FPC1145->partial<br> Goodix ->works |
 | Camera (Front/Back) | ✅ |  |
 | flash/flashlight | ✅ |  |
 | dual-SIM | ✅ |  |
@@ -44,7 +44,7 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 | Hotspot | ⚠️ | 2.4 Ghz only, 5 Ghz not working yet |
 | Miracast/Cast| ❓ | untested |
 | FM/AM Radio | ❓ | untested |
-| SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS
+| SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS |
 
 
 </td>
@@ -53,12 +53,12 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 | Names | status | note |
 |---|---|---|
 | Video playback / MDP | ✅ |  |
-| Fingerprint enroll + unlock (FPC1145, MIUI HAL behind 2.1 wrapper) | ✅ |
+| Fingerprint enroll + unlock (Goodix) | ✅ | works |
 | fingerprint survives reboots | ✅ |  |
 | Tap to wake | ❌ |  |
 | Bckup menu in setting | ⚠️ | it show nothing |
-| Front camera resolution | ⚠️ | its wrong but camera work
-| Off-charging | ❌ | Stuck on MI logo
+| Front camera resolution | ⚠️ | it wrong but camera work |
+| Off-charging | ❌ |
 
 </td>
 </tr>
