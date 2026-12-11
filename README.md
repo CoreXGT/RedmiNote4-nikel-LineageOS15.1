@@ -58,12 +58,27 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 | Tap to wake | ❌ |  |
 | Bckup menu in setting | ⚠️ | it show nothing |
 | Front camera resolution | ⚠️ | it wrong but camera work |
-| Off-charging | ❌ |
+| Off-charging | ⚠️ | No charging animation: with the charger connected while powered off, the phone boots straight to Android (off-mode-charge=0); the PMIC still charges. See [BUGFIXES §24](device_xiaomi_nikel/BUGFIXES.md). |
 
 </td>
 </tr>
 </table>
 
+
+## Reporting bugs
+
+This is an unofficial port; a report without logs cannot be diagnosed.
+Please read **[BUG_REPORTING.md](BUG_REPORTING.md)** first, then open a
+[bug report](https://github.com/CoreXGT/RedmiNote4-nikel-LineageOS15.1/issues/new?template=bug_report.yml).
+
+Include the exact build (ZIP filename + SHA256/MD5), the device variant
+(RAM/storage), the previous ROM, the TWRP version, whether you used
+**Format Data** (not just Wipe), and the logs listed in the guide
+(`pstore`, `last_kmsg`, `dmesg`, `logcat`, TWRP log).
+
+Never upload `nvram`, `nvdata`, `proinfo`, `devinfo`, `tee1/tee2`,
+`preloader` or `lk` dumps, and remove IMEI/serial/phone number/MAC/Wi-Fi
+name from the logs.
 
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
