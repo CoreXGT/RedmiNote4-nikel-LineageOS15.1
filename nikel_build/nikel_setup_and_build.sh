@@ -93,10 +93,12 @@ rm -rf "$OV" && mkdir -p "$OV"
 tar -xzf "$OVERLAY" -C "$OV"
 cp -r "$OV/kernel/." "$KERNEL/"
 # The overlay ships nikel_defconfig with the Tianma (nt35596) panel as default.
-# This phone has the BOE (nt35532) panel - LK reports nt35532_fhd_boe_vdo_lcm.
-# Force the BOE LCM *after* the overlay copy, otherwise the kernel built here
-# panics at boot in disp_lcm_probe (LCM mismatch kernel vs LK).
-sed -i 's/^CONFIG_CUSTOM_KERNEL_LCM=.*/CONFIG_CUSTOM_KERNEL_LCM="nt35532_fhd_boe_vdo_lcm"/' \
+# nikel units shipped with three panel names reported by LK (stock MIUI
+# lk.bin): BOE nt35532_fhd_boe_vdo_lcm, Tianma nt35596_fhd_tianma_phantom and
+# its board revision nt35596_fhd_tianma_phantom_2. Build BOTH drivers and let
+# disp_lcm_probe pick the one matching LK; a single-driver kernel panics at
+# boot on units whose panel differs (see BUGFIXES, issue #3).
+sed -i 's/^CONFIG_CUSTOM_KERNEL_LCM=.*/CONFIG_CUSTOM_KERNEL_LCM="nt35532_fhd_boe_vdo_lcm nt35596_fhd_tianma_phantom"/' \
     "$KERNEL/arch/arm64/configs/nikel_defconfig"
 echo "defconfig LCM -> $(grep '^CONFIG_CUSTOM_KERNEL_LCM=' "$KERNEL/arch/arm64/configs/nikel_defconfig")"
 cd "$KERNEL"
@@ -132,17 +134,19 @@ python3 - "$KERNEL/$LCM_LIST" <<'PYEOF'
 import sys
 p = sys.argv[1]
 t = open(p).read()
-a_old = "\textern LCM_DRIVER nt35596_fhd_tianma_phantom_lcm_drv;\n#endif\n"
-a_new = ("\textern LCM_DRIVER nt35596_fhd_tianma_phantom_lcm_drv;\n#endif\n"
+a_old = "\textern LCM_DRIVER nt35596_fhd_tianma_phantom_2_lcm_drv;\n#endif\n"
+a_new = ("\textern LCM_DRIVER nt35596_fhd_tianma_phantom_2_lcm_drv;\n#endif\n"
          "#if defined(NT35532_FHD_BOE_VDO_LCM)\n"
          "/* Redmi Note 4 MTK (nikel), BOE panel */\n"
          "extern LCM_DRIVER nt35532_fhd_boe_vdo_lcm_drv;\n#endif\n")
-b_old = "\t&nt35596_fhd_tianma_phantom_lcm_drv,\n#endif\n"
-b_new = ("\t&nt35596_fhd_tianma_phantom_lcm_drv,\n#endif\n"
+b_old = "\t&nt35596_fhd_tianma_phantom_2_lcm_drv,\n#endif\n"
+b_new = ("\t&nt35596_fhd_tianma_phantom_2_lcm_drv,\n#endif\n"
          "#if defined(NT35532_FHD_BOE_VDO_LCM)\n"
          "\t&nt35532_fhd_boe_vdo_lcm_drv,\n#endif\n")
 # The extern line has no leading tab in the source; handle both.
-a_old2 = "extern LCM_DRIVER nt35596_fhd_tianma_phantom_lcm_drv;\n#endif\n"
+# Anchors sit on the phantom_2 lines: patch 0001 registers both Tianma names,
+# so the _2 entry is the last line of each Tianma block.
+a_old2 = "extern LCM_DRIVER nt35596_fhd_tianma_phantom_2_lcm_drv;\n#endif\n"
 for old, new in ((a_old, a_new), (a_old2, a_new)):
     if old in t:
         t = t.replace(old, new, 1)

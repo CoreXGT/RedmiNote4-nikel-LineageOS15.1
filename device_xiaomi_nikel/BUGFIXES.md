@@ -651,3 +651,40 @@ driver's file_system_type.name was changed to "sdfat" to match; without this vol
 fails with "failed to mount ... No such device" (request_module fs-sdfat).
 Verified: fs/exfat/ compiles cleanly (LD exfat.o) and 0020 applies on a pristine
 tree. After rebuild the exFAT card mounts and the data is accessible.
+
+## 28. Bootloop on Tianma-panel units: kernel had only the BOE LCM driver (2026-12-13)
+
+Symptom: a 3/32 unit clean-flashed (Format Data, no mods) reboot-loops at the
+Mi logo in early boot; TWRP stays usable (GitHub issue #3).
+Log: at 0.575 s `disp_lcm_probe` reports
+`FATAL ERROR!!! LCM Driver defined in kernel(nt35532_fhd_boe_vdo_lcm) is
+different with LK(nt35596_fhd_tianma_phantom)`, `plcm is null`, then
+`Internal error: Oops: 96000044` in `dpmgr_path_get_last_config` and
+`Kernel panic - not syncing: Fatal exception`. MobiCore/TEE loads fine at
+0.197 s, so this is not a TEE, data or flashing problem.
+Root cause: stock MIUI supports three panel names on nikel (verified as
+strings in the lk.bin and kernel of both 9.3.21 and V10.2.1.0 fastboot
+images): `nt35532_fhd_boe_vdo_lcm` (BOE), `nt35596_fhd_tianma_phantom`
+(Tianma) and `nt35596_fhd_tianma_phantom_2` (Tianma board revision, picked
+by boardid in LK). Our build forced the single BOE LCM
+(CONFIG_CUSTOM_KERNEL_LCM in nikel_setup_and_build.sh), so with one driver
+compiled, disp_lcm_probe's strcmp against the LK name fails, returns NULL,
+and the display path panics on the null handle.
+Fix: build both LCM drivers
+(`CONFIG_CUSTOM_KERNEL_LCM="nt35532_fhd_boe_vdo_lcm nt35596_fhd_tianma_phantom"`),
+register the Tianma ops a second time under the `_2` name (overlay 0021 +
+extended 0001), and let the multi-driver branch of disp_lcm_probe select by
+the LK name (kernel cmdline `lcm=1-<name>`). Both drivers register the same
+`nikel-lcm-gpio` platform driver; the second registration fails with -EBUSY
+(-16), which is harmless — the owning driver serves the shared pins.
+Note: overlay patches 0017/0020 are trimmed to the hunks not already present
+in the long-lived kernel tree (0017: nikel.dts FPC-disable only, the
+SHIFT5me.dts goodix_fp hunk is already applied manually and that DTS is not
+compiled for nikel; 0020: defconfig EXFAT/NTFS only, fs/exfat + Kconfig +
+Makefile edits are already in the tree). The setup script stays repeatable
+on this tree because it re-copies the overlay defconfig/DTS each run.
+Verified: the triple-name kernel boots the BOE development unit (temporary
+fastboot boot: boot_completed, lockscreen rendered, /proc/tp_info BOEN
+ft5346, no FATAL lcm errors); a Tianma-only test kernel booted the reporter's
+Tianma unit to the homescreen. Still to confirm by testers: the triple kernel
+on a Tianma unit, and any `nt35596_fhd_tianma_phantom_2` unit.

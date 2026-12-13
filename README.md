@@ -15,6 +15,11 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 
 # Status
 
+✅ = work <br>
+⚠️ = problematic<br>
+❌ = not work<br>
+❓ = unknown
+
 <table>
 <tr>
 </tr>
@@ -23,19 +28,19 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 
 | Names | status | note |
 |---|---|---|
-| Display | ✅ |  |
-| Touch | ✅ |  |
+| Display | ⚠️ | ✅ nt35532_fhd_boe_vdo_lcm (BOE, verified) <br> ⚠️ nt35596_fhd_tianma_phantom (Tianma-only test kernel verified; triple kernel pending on-device test) <br> ❓ nt35596_fhd_tianma_phantom_2 (alias compiled in, no hardware test yet) |
+| Touch | ⚠️ | ✅ FocalTech FT5346 (FT53D46) <br> ❌ Goodix GT915L (GT9XX, not compiled in yet) <br> ❌ Atmel maXTouch MXT308U (not compiled in yet)|
 | Sound | ✅ |  |
 | Wi-Fi | ✅ |  |
 | Bluetooth | ✅ |  |
 | GPS | ✅ |  |
 | Sensors | ✅ |  |
-| 2G/LTE data | ✔️ | 3G untested |
+| 2G/LTE data | ✅ | ❓ 3G untested |
 | IMEI | ✅ |  |
 | Compass (YAS537) | ✅ |  |
 | IR blaster | ❓ | untested |
 | capacitive-key light | ✅ |  |
-| Fingerprint | ⚠️ | FPC1145->partial<br> Goodix ->works |
+| Fingerprint | ⚠️ | ⚠️ FPC1145 (partial) <br> ✅ Goodix (works) |
 | Camera (Front/Back) | ✅ |  |
 | flash/flashlight | ✅ |  |
 | dual-SIM | ✅ |  |
@@ -99,3 +104,10 @@ Planned for later: Aquire 4+64GB high end model for testing.
 Flash at your own risk. Only boot, system (and logo) are written by this ROM.
 Never flash preloader, lk, modem, tee or nvram partitions from other devices.
 Back up nvram/nvdata before trying anything.
+Panel/touch variants: the current kernel source includes both LCM drivers
+(BOE nt35532 and Tianma nt35596/phantom_2, selected by LK at boot), but the
+20261206 release ZIP still contains the previous BOE-only kernel — Tianma
+units will bootloop on that release until the next ROM build. Touchscreen
+support is currently only guaranteed on FocalTech FT5346 units; Goodix
+GT915L and Atmel MXT308U touch panels (also shipped in stock nikel units)
+are not compiled in yet. See [BUGFIXES §28](device_xiaomi_nikel/BUGFIXES.md).
