@@ -562,9 +562,34 @@ Why zram and not a disk swap file:
   ~2-3 GB of data, so it is faster and flash-friendlier than disk swap.
 
 init (fs_mgr) reads `zramsize=` and sets /sys/block/zram0/disksize, then
-mkswap + swapon at boot. Verified manually: `echo 1073741824 >
+runs mkswap + swapon. Verified manually: `echo 1073741824 >
 /sys/block/zram0/disksize; mkswap /dev/block/zram0; swapon /dev/block/zram0`
 shows 1048572k swap in /proc/swaps.
+
+Correction (2026-12-21): the fstab entry alone never activated zram at boot.
+Android 8.1's `mount_all` explicitly skips swap entries (fs_mgr.cpp:
+"Skip swap and raw partition entries"); swap entries are handled only by
+`fs_mgr_swapon_all()`, invoked by the init command
+
+    swapon_all /fstab.mt6797
+
+and no rc file called it, so /proc/swaps stayed empty and
+/sys/block/zram0/disksize stayed 0. The earlier verification was manual
+only (kernel support), not boot activation. Fix: run `swapon_all` right
+after `mount_all` in rootdir/init.mt6797.rc `on fs`. It must be there (not
+in init.nikel.rc `on fs`, which is imported before init.mt6797.rc and can
+run before /system is mounted) because mkswap lives in /system/bin and is
+only available after mount_all. The init binary already contains the
+swapon_all builtin, so only the rc line is needed. init.mt6797.rc is part
+of the boot ramdisk, so the fix takes effect in the next boot image/ROM
+build.
+
+Verified (2026-12-21): repacked the release boot image's ramdisk with only
+this rc change and temporary-booted it on the BOE unit (`fastboot boot`):
+sys.boot_completed=1, `/proc/swaps` shows `/dev/block/zram0 partition
+1048572 0 -1`, `/sys/block/zram0/disksize` = 1073741824, SwapTotal 1048572
+kB. Note mkswap logs a cosmetic permissive audit denial (toolbox reading
+ram_device) because SELinux is permissive; it still works.
 
 ## 24. Off-charging (KPOC): no battery UI, device heats up (2026-12-05/06)
 
