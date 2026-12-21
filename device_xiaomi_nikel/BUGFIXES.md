@@ -713,3 +713,79 @@ fastboot boot: boot_completed, lockscreen rendered, /proc/tp_info BOEN
 ft5346, no FATAL lcm errors); a Tianma-only test kernel booted the reporter's
 Tianma unit to the homescreen. Still to confirm by testers: the triple kernel
 on a Tianma unit, and any `nt35596_fhd_tianma_phantom_2` unit.
+
+## 29. Left capacitive key opens Menu: mtk-tpd.kl missing (2026-12-21)
+
+Symptom: a short press on the left capacitive key opened Menu/overflow and a
+long press opened Recents, even though Settings > Buttons was set to "Recent
+apps switcher". Reported by masuinqqq-source on issue #3.
+
+Root cause: the touchscreen input device is `mtk-tpd` and it reports key code
+139 for the left key through `/sys/board_properties/virtualkeys.mtk-tpd`.
+Android resolves key codes for an input device through
+`/system/usr/keylayout/<device name>.kl`. There was no `mtk-tpd.kl`, so the
+device fell back to `Generic.kl`, where 139 = MENU. The correct mapping
+(139 = APP_SWITCH) already existed in `mtk-tpd-kpd.kl`, but that file belongs
+to the separate `mtk-tpd-kpd` input device, which never sends this event.
+
+Fix: ship `keylayout/mtk-tpd.kl` with the same mapping as
+`mtk-tpd-kpd.kl` (139 = APP_SWITCH, 172 = HOME, 158 = BACK) and install both
+from `device.mk`:
+
+    PRODUCT_COPY_FILES += \
+        device/xiaomi/nikel/keylayout/mtk-tpd-kpd.kl:system/usr/keylayout/mtk-tpd-kpd.kl \
+        device/xiaomi/nikel/keylayout/mtk-tpd.kl:system/usr/keylayout/mtk-tpd.kl
+
+Workaround for an already-installed build (root): copy
+`/system/usr/keylayout/mtk-tpd-kpd.kl` to
+`/system/usr/keylayout/mtk-tpd.kl`, chmod 644, reboot. Verified: short press
+on the left key opens Recents and the mapping survives reboots.
+
+## 30. FT5346 touch loses reports after screen lock/unlock (2026-12-21)
+
+Symptoms (issue #3, kar-jel and masuinqqq-source): after the phone has been
+used for a while, dragging app icons becomes laggy/sticky, fast typing
+sometimes produces the secondary number/symbol of a key (e.g. R -> 4), and
+touch can feel dead until a reboot. The stock MIUI ROM on the same units does
+not do this.
+
+Root cause: the vendor resume path power-cycled the controller (regulator
+off, reset pulse) and then wrote a partial register set (0xD0..0xD8, 0xA5)
+instead of replaying the probe initialization. The FT5346 did not return to
+its normal reporting state, so after the first screen cycle the panel
+stopped/lost reports. The suspend path also powered the controller down, so
+every resume depended on that broken re-init.
+
+Fix (kernel overlay `0022-nikel-ft5346-touch-keep-powered.patch`):
+- Keep the controller powered and in its working mode across suspend/resume.
+  Suspend only releases fingers and disables the IRQ; resume re-enables the
+  IRQ and re-applies cover mode. No reset, no power cycle, no partial
+  register writes.
+- Keep the existing falling-edge EINT (`interrupts = <85 2>` in the DTS and
+  `IRQF_TRIGGER_FALLING` in the driver). We evaluated xzyylx00's level-low +
+  mask change: on the BOEN unit here the controller holds INT/GPIO85 low at
+  idle (TD_STATUS=0), so level-low re-interrupts continuously (~25 kHz) and
+  starves the touch thread. Edge-falling is what this hardware actually
+  drives; it was verified with a full touch session, not just a boot test.
+- Drop the dead `FG_charging_status` / `charging_flag` block. Nothing sets
+  the variable after the resume rewrite, so it could only write 0x8B with a
+  stale value.
+- Quiet the per-event `[B]...` `printk` spam to `pr_debug`; it filled dmesg
+  during normal use.
+
+Overlay `0023-nikel-hps-four-little-core-floor.patch` additionally floors HPS
+at 4 little cores / 0 big cores, so the UI and the touch thread are not
+starved when PPM asks for a single core at idle.
+
+Verification on the BOEN FT5346 unit, fw T0.0 (kernel #52):
+- boot IRQ count 0, EINT8 `mask:0 pol:0 deb:128 us sens:0(edge)`;
+- unlock by pattern, tap, swipe/drag, 4-finger multi-touch and several
+  screen-off/on cycles all work;
+- `getevent` shows continuous ~10 ms position updates; `/proc/interrupts`
+  grows only while a finger is on the panel and stays constant at idle;
+- no IRQ storm, no `[DBG]`/`[EICDBG]` debug output.
+
+Still to confirm by testers: FT5346 units with fw `T0.a` (kar-jel) and
+Tianma-panel FT5346 units (masuinqqq-source). A boot-only test image with
+this kernel is provided in issue #3; the ROM ZIP still contains the old
+kernel until the next build.

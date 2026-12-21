@@ -36,9 +36,14 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     vendor/xiaomi/nikel/proprietary/vendor/ueventd.rc:root/ueventd.mt6797.rc
 
-# Touch keys (nikel_ft5346 -> mtk-tpd-kpd: left=139, home=172, back=158)
+# Touch keys (left=139, home=172, back=158).
+# The touch driver reports its buttons as input device "mtk-tpd" (see
+# /sys/board_properties/virtualkeys.mtk-tpd). Without mtk-tpd.kl, Android
+# falls back to Generic.kl where 139 is MENU, so the left key opens Menu
+# instead of Recents. Install the same mapping for both device names.
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/keylayout/mtk-tpd-kpd.kl:system/usr/keylayout/mtk-tpd-kpd.kl
+    $(LOCAL_PATH)/keylayout/mtk-tpd-kpd.kl:system/usr/keylayout/mtk-tpd-kpd.kl \
+    $(LOCAL_PATH)/keylayout/mtk-tpd.kl:system/usr/keylayout/mtk-tpd.kl
 
 # nikel: off-charging (KPOC) - MTK kpoc_charger from the SHIFT5me base ROM
 # (native mt6797, Android 8.1) plus the libs its libshowlogo links against.

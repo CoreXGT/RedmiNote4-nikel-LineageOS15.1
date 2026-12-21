@@ -27,11 +27,34 @@
 
 Highest thanks to @kar-jel for the bootloop logs and on-device testing.
 
+- **Left capacitive key opened Menu instead of Recents (issue #3).** The
+  touchscreen input device is `mtk-tpd`, but only `mtk-tpd-kpd.kl` was
+  shipped, so 139 fell back to `Generic.kl` = MENU. The ROM now ships
+  `keylayout/mtk-tpd.kl` (139 = APP_SWITCH, 172 = HOME, 158 = BACK) next to
+  `mtk-tpd-kpd.kl`. Workaround on an installed build (root): copy
+  `/system/usr/keylayout/mtk-tpd-kpd.kl` to `mtk-tpd.kl`, chmod 644, reboot.
+  See BUGFIXES §29.
+
+- **FT5346 touch lost reports after screen lock/unlock (issue #3).**
+  Dragging icons became laggy/sticky, fast typing produced the secondary
+  symbol of a key, and touch felt dead until reboot. The vendor resume path
+  power-cycled the controller and wrote a partial register set instead of
+  replaying probe init, so after the first screen cycle the panel stopped
+  reporting. Suspend now keeps the controller powered and resume just
+  re-enables the IRQ and cover mode; the falling-edge EINT is unchanged
+  (level-low storms on BOEN units). Verified on the BOEN FT5346 unit
+  (fw T0.0): pattern unlock, tap, swipe/drag, 4-finger multi-touch and
+  repeated screen-off/on cycles. The per-event `[B]` printk spam is now
+  `pr_debug`, and the dead charging block (`0x8B`) is removed.
+  See BUGFIXES §30. Still to confirm by testers: FT5346 fw `T0.a` and
+  Tianma-panel FT5346 units.
+
 ## Known issues
 
-- **Touchscreen:** only FocalTech FT5346 units are guaranteed to work.
-  Goodix GT915L and Atmel MXT308U touch panels (also shipped in stock nikel
-  units) are not compiled in yet — touch will not work on those units.
+- **Touchscreen:** FocalTech FT5346 is the only panel guaranteed to work
+  (the suspend/resume report loss is fixed in this build). Goodix GT915L
+  and Atmel MXT308U touch panels (also shipped in stock nikel units) are
+  not compiled in yet — touch will not work on those units.
   See `BUG_REPORTING.md` for the commands we need (`/proc/tp_info`, the
   `disp_lcm_probe` line, `dmesg`).
 - **Pre-4G (2G-only) SIM:** on at least one 3/64 unit a pre-4G Telkomsel SIM
@@ -52,8 +75,9 @@ Highest thanks to @kar-jel for the bootloop logs and on-device testing.
 
 - TWRP → Wipe → **Format Data** (type `yes`) — a plain wipe is not enough
   coming from another ROM (encrypted `/data` footer).
-- Flash the ZIP from TWRP. Optionally install Open GApps (arm64, 8.1) or
-  F-Droid/Aurora Store for apps.
+- Flash the ZIP from TWRP. For Google services use **MindTheGapps 8.1
+  arm64**; OpenGApps 8.1 pico (20220215) bootloops on this ROM (issue #3).
+  Or use F-Droid/Aurora Store for apps.
 - This ROM only writes boot, system (and logo). **Never** flash preloader,
   lk, modem, tee or nvram partitions from another device. Back up
   nvram/nvdata first.

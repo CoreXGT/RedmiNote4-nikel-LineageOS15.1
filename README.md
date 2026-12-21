@@ -9,7 +9,8 @@ A daily-usable Android 8.1 for nikel, built on SHIFTPHONES' open
 MT6797 Oreo kernel, with nikel's own drivers ported on top.
 
 ## Notes
-if you want Google play services (Playstore, etc..) install <a href="https://opengapps.org/?arch=arm64&api=8.1">Open GApps</a> with twrp, if not here's some alternative:<br>
+if you want Google play services (Playstore, etc..) install <a href="https://opengapps.org/?arch=arm64&api=8.1">Open GApps</a> or <a href="https://mindthegapps.com/">MindTheGapps 8.1 arm64 instead</a> if not here's some alternative:<br>
+Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this ROM, see issue #3.<br>
 <a href="https://f-droid.org/">F-Droid</a> is the app distribution ecosystem for Android where your user freedom comes first.<br>
 <a href="https://auroraoss.com/files">Aurora Store</a> The most popular Google Play alternative, free and Open Source interface, simple and secure.
 
@@ -28,8 +29,8 @@ if you want Google play services (Playstore, etc..) install <a href="https://ope
 
 | Names | status | note |
 |---|---|---|
-| Display | ⚠️ | ✅ nt35532_fhd_boe_vdo_lcm (BOE, verified) <br> ⚠️ nt35596_fhd_tianma_phantom (Tianma-only test kernel verified; triple kernel pending on-device test) <br> ❓ nt35596_fhd_tianma_phantom_2 (alias compiled in, no hardware test yet) |
-| Touch | ⚠️ | ✅ FocalTech FT5346 (FT53D46) <br> ❌ Goodix GT915L (GT9XX, not compiled in yet) <br> ❌ Atmel maXTouch MXT308U (not compiled in yet)|
+| Display | ⚠️ | ✅ nt35532_fhd_boe_vdo_lcm (BOE, verified locally) <br> ✅ nt35596_fhd_tianma_phantom (verified by the reporter of issue #3 on a Tianma unit; one triple-LCM kernel boots both) <br> ❓ nt35596_fhd_tianma_phantom_2 (alias compiled in, no hardware test yet) |
+| Touch | ⚠️ | ✅ FocalTech FT5346 (FT53D46), suspend/resume fixed (BUGFIXES §30) <br> ❌ Goodix GT915L (GT9XX, not compiled in yet) <br> ❌ Atmel maXTouch MXT308U (not compiled in yet) |
 | Sound | ✅ |  |
 | Wi-Fi | ✅ |  |
 | Bluetooth | ✅ |  |
@@ -104,10 +105,12 @@ Planned for later: Aquire 4+64GB high end model for testing.
 Flash at your own risk. Only boot, system (and logo) are written by this ROM.
 Never flash preloader, lk, modem, tee or nvram partitions from other devices.
 Back up nvram/nvdata before trying anything.
-Panel/touch variants: the current kernel source includes both LCM drivers
-(BOE nt35532 and Tianma nt35596/phantom_2, selected by LK at boot), but the
-20261206 release ZIP still contains the previous BOE-only kernel — Tianma
-units will bootloop on that release until the next ROM build. Touchscreen
-support is currently only guaranteed on FocalTech FT5346 units; Goodix
-GT915L and Atmel MXT308U touch panels (also shipped in stock nikel units)
-are not compiled in yet. See [BUGFIXES §28](device_xiaomi_nikel/BUGFIXES.md).
+Panel/touch variants: the kernel source now includes all three LCM drivers
+(BOE nt35532 and Tianma nt35596/phantom_2, selected by LK at boot) plus the
+FT5346 suspend/resume fix, but the 20261206 release ZIP still contains the
+previous BOE-only kernel — Tianma units will bootloop and FT5346 units keep
+the old touch behaviour on that release until the next ROM build.
+Touchscreen support is currently only guaranteed on FocalTech FT5346 units;
+Goodix GT915L and Atmel MXT308U touch panels (also shipped in stock nikel
+units) are not compiled in yet. See [BUGFIXES §28](device_xiaomi_nikel/BUGFIXES.md),
+§29 and §30.

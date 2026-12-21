@@ -4,7 +4,7 @@ nikel_build/*.log
 nikel_build/*.img
 nikel_build/*.bak*
 nikel_build/local-key*
-nikel_build/nikel-Image.gz-dtb*
+nikel_build/nikel-Image*.gz-dtb*
 
 # Generated kernel prebuilt (rebuilt by nikel_setup_and_build.sh / nikel_lineage_build.sh)
 device_xiaomi_nikel/prebuilt/Image.gz-dtb

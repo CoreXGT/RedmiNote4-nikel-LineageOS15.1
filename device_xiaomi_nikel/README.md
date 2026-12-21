@@ -56,6 +56,23 @@ Fingerptint reader now survives Wipes and Reboots.
 
 Not working yet: calls, 3G/LTE.
 
+## Status (V18)
+- Kernel now builds all three nikel LCMs and lets LK pick at boot:
+  `nt35532_fhd_boe_vdo_lcm` (BOE), `nt35596_fhd_tianma_phantom` (Tianma)
+  and the `nt35596_fhd_tianma_phantom_2` board revision. One kernel boots
+  both panel families instead of panicking in `disp_lcm_probe`.
+- FT5346 touch no longer loses reports after screen lock/unlock. Suspend
+  now keeps the controller powered; resume re-enables the IRQ instead of
+  power-cycling and partially re-initialising it. Verified on the BOEN
+  FT5346 unit (fw T0.0): pattern unlock, tap, swipe/drag, 4-finger
+  multi-touch and repeated screen-off/on cycles.
+- Left capacitive key opens Recents (not Menu): `mtk-tpd.kl` is now shipped
+  so key code 139 maps to APP_SWITCH for the `mtk-tpd` input device.
+  See BUGFIXES §29 and §30.
+
+Still to confirm by testers: FT5346 units with fw `T0.a` and Tianma-panel
+FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project
@@ -74,6 +91,14 @@ Planned for later: Aquire 4+64GB high end model for testing.
 Flash at your own risk. Only boot, system (and logo) are written by this ROM.
 Never flash preloader, lk, modem, tee or nvram partitions from other devices.
 Back up nvram/nvdata before trying anything.
+Panel/touch variants: the kernel source now includes all three LCM drivers
+(BOE nt35532 and Tianma nt35596/phantom_2, selected by LK at boot) and the
+FT5346 suspend/resume fix, but the 20261206 release ZIP still contains the
+previous BOE-only kernel — Tianma units will bootloop and FT5346 units keep
+the old touch behaviour on that release until the next ROM build.
+Touchscreen support is currently only guaranteed on FocalTech FT5346 units;
+Goodix GT915L and Atmel MXT308U touch panels (also shipped in stock nikel
+units) are not compiled in yet. See BUGFIXES §28, §29 and §30.
 
 ## TEE / gatekeeper notes (Kinibi, trustonic t-base 302C)
 - The `mobicore` service is defined ONLY in `/system/etc/init/nikel-fp.rc`

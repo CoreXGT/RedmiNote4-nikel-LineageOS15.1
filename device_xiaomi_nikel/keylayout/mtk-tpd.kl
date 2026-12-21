@@ -1,0 +1,10 @@
+# Redmi Note 4 (nikel) touch keys below the screen.
+# The touch driver reports its buttons as input device "mtk-tpd" (see
+# /sys/board_properties/virtualkeys.mtk-tpd), with an older alias
+# "mtk-tpd-kpd". Install this mapping for both names: without mtk-tpd.kl,
+# Android falls back to Generic.kl where 139 is MENU.
+# Codes come from the device tree (tpd-key-local = 139 172 158), verified on the
+# phone: left x=160 -> 139, middle x=540 -> 172, right x=920 -> 158.
+key 139   APP_SWITCH    VIRTUAL
+key 172   HOME          VIRTUAL
+key 158   BACK          VIRTUAL
