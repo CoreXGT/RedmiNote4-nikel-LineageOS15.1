@@ -54,6 +54,12 @@ BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2
 # character command line budget, so it is placed first. androidboot.hardware is
 # intentionally not repeated here: the LK already appends it.
 BOARD_KERNEL_CMDLINE += androidboot.opt_lte_support=1
+
+# MTK RIL getMdMaxSimCount()/getSimCount() reads ro.boot.opt_sim_count,
+# which the LK only forwards as an androidboot.* arg. Forward the real slot
+# count (issue #4 investigation, hygiene; still fits the LK's ~100 char
+# cmdline budget alongside the two args above).
+BOARD_KERNEL_CMDLINE += androidboot.opt_sim_count=2
 # Bring-up: SELinux permissive (the vendor services have no nikel policy yet)
 BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
 # Note: nikel's LK keeps only ~100 characters of this command line, so the

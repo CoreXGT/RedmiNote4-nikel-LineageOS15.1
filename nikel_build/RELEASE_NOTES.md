@@ -49,6 +49,13 @@ Highest thanks to @kar-jel for the bootloop logs and on-device testing.
   See BUGFIXES §30. Still to confirm by testers: FT5346 fw `T0.a` and
   Tianma-panel FT5346 units.
 
+- **Kernel cmdline now forwards `androidboot.opt_sim_count=2`**, so the
+  vendor RIL's `getMdMaxSimCount()` sees the real slot count instead of
+  relying on a default. Hygiene from the issue #4 investigation (credit:
+  kar-jel proved the cmdline forwards it); not the root cause of the
+  pre-4G SIM subscription failure — that lives in the vendor RIL's
+  classic-SIM identification path and is still under investigation.
+
 - **3.5 mm headset not detected (issue #5).** Two defects stacked: the
   kernel built ACCDET for the PMIC EINT path while nikel's jack is wired
   to AP GPIO92/EINT92 (stock MIUI uses the AP path), and the framework
