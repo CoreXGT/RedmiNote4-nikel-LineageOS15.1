@@ -789,3 +789,77 @@ Still to confirm by testers: FT5346 units with fw `T0.a` (kar-jel) and
 Tianma-panel FT5346 units (masuinqqq-source). A boot-only test image with
 this kernel is provided in issue #3; the ROM ZIP still contains the old
 kernel until the next build.
+
+## 31. 3.5 mm headset never detected (2026-12-26, issue #5)
+
+### Symptoms
+- Plugging a wired headset into the 3.5 mm jack changes nothing: no
+  headphone icon, audio keeps playing on the speaker, no headset
+  microphone or remote buttons.
+
+### Root cause — two independent defects, both required
+
+**1. Kernel: ACCDET was built for the PMIC EINT path.**
+`nikel_defconfig` inherited `CONFIG_ACCDET_EINT_IRQ=y` (PMIC EINT) from
+`SHIFT5me_defconfig`. nikel's jack detection is wired to the **AP EINT**
+instead: GPIO92/EINT92, level-low, 256 ms debounce, pinctrl state
+`state_eint_as_int` (the `&accdet` node in `nikel.dts`). Proof from
+stock: the MIUI 9.3.21 boot image carries the identical DTB node, and
+the stock kernel contains `accdet-eint`, `accdet_setup_eint` and
+`accdet set EINT finished` (a PMIC-EINT build logs `DCC EINT func`
+instead). With the PMIC path selected, `accdet_setup_eint()` is never
+compiled, GPIO92 stays unclaimed (`MUX UNCLAIMED`), no IRQ is requested
+and ACCDET reports nothing when the jack state changes. Before the fix
+`/proc/interrupts` had no `accdet-eint` entry at all.
+
+Fix: `CONFIG_MTK_ACCDET=y`, `CONFIG_ACCDET_EINT=y`,
+`# CONFIG_ACCDET_EINT_IRQ is not set` in the overlay defconfig (also
+documented in `nikel_defconfig.changes.md`). The kernel side was verified
+against the stock kernel and DTB before building.
+
+**2. Framework: ACCDET's input switch events were ignored.**
+MTK's accdet reports the plug state as input switch events
+(`SW_HEADPHONE_INSERT` / `SW_MICROPHONE_INSERT` / `SW_JACK_PHYSICAL_INSERT`
+on the ACCDET input device; the driver is built with
+`JUST_INPUT_NO_SWITCH 0`, so there is no `/sys/class/switch/h2w` node).
+AOSP's `WiredAccessoryManager` only consumes input switch events when
+`config_useDevInputEventForAudioJack` is true (AOSP default false);
+otherwise it looks for the h2w switch node and gives up with
+"This kernel does not have wired headset support". The device overlay
+never set the flag, so `InputManagerService` silently dropped the ACCDET
+switch events and the framework never told AudioService about the jack.
+
+Fix: the device overlay
+(`overlay/frameworks/base/core/res/res/values/config.xml`) sets
+`config_useDevInputEventForAudioJack` to true.
+
+Note: a runtime resource overlay (RRO) can NOT deliver this flag —
+`InputManagerService` and `WiredAccessoryManager` read it once while
+system_server is still starting, before RROs are applied to the system
+process. The flag has to be baked into framework-res via the device
+overlay (which is what the fix does).
+
+### Verification (BOE unit, kernel #53 + rebuilt framework-res, 2026-12-26)
+- Kernel: `dmesg` shows `accdet set EINT finished, accdet_irq=399,
+  headsetdebounce=256000`; `/proc/interrupts` has an `accdet-eint` line
+  whose counter increments on plug/unplug; pin 92 is claimed as `func1`;
+  `/sys/bus/platform/drivers/Accdet_Driver/state` toggles 0/1;
+  `getevent -S /dev/input/event0` shows the headphone/mic/jack switch
+  bits.
+- Framework: `logcat` shows `mUseDevInputEventForAudioJack=true` and
+  `notifyWiredAccessoryChanged: bits=SW_HEADPHONE_INSERT
+  SW_MICROPHONE_INSERT` -> `MSG_NEW_DEVICE_STATE` ->
+  `headsetName: connected`.
+- Audio: `dumpsys audio` shows
+  `setWiredDeviceConnectionState(WIRED_HEADSET, DEVICE_STATE_AVAILABLE)`,
+  Telecom enters `QuiescentHeadsetRoute`, and audio routes to the
+  headset and back to the speaker on unplug. Confirmed working on the
+  reporting unit (issue #5).
+
+### Test image for other units
+`nikel_build/nikel-boot-headset-test.zip` carries the kernel side of the
+fix (Image.gz-dtb md5 `2b04c1e53339718cf5c93720dc019f2d`). On the
+20261206 ROM the Android UI will still not react to the headset (the
+framework flag is missing in that build) — the image proves the kernel
+side only, with the dmesg/procfs checks above. Full detection ships with
+the next ROM build, which bakes in both the kernel and the overlay flag.

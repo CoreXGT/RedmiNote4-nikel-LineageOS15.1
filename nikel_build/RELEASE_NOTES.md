@@ -49,6 +49,16 @@ Highest thanks to @kar-jel for the bootloop logs and on-device testing.
   See BUGFIXES §30. Still to confirm by testers: FT5346 fw `T0.a` and
   Tianma-panel FT5346 units.
 
+- **3.5 mm headset not detected (issue #5).** Two defects stacked: the
+  kernel built ACCDET for the PMIC EINT path while nikel's jack is wired
+  to AP GPIO92/EINT92 (stock MIUI uses the AP path), and the framework
+  ignored ACCDET's input switch events because
+  `config_useDevInputEventForAudioJack` was not set. The kernel now uses
+  `CONFIG_ACCDET_EINT` and the device overlay enables the flag: plug and
+  unplug are detected, audio routes to the headset and back, and the
+  headset mic / media keys report through the ACCDET input device.
+  See BUGFIXES §31.
+
 ## Known issues
 
 - **Touchscreen:** FocalTech FT5346 is the only panel guaranteed to work

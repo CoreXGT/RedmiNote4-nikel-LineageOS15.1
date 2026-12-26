@@ -73,6 +73,16 @@ Not working yet: calls, 3G/LTE.
 Still to confirm by testers: FT5346 units with fw `T0.a` and Tianma-panel
 FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
 
+## Status (V19)
+- 3.5 mm wired headset works (issue #5): detection, audio routing and
+  the headset mic/remote keys. Two fixes stacked: the kernel now drives
+  ACCDET through the AP EINT (GPIO92) like the stock MIUI kernel, instead
+  of the PMIC EINT path inherited from SHIFT5me; and the framework
+  overlay sets `config_useDevInputEventForAudioJack` so
+  WiredAccessoryManager consumes ACCDET's input switch events instead of
+  waiting for a nonexistent `/sys/class/switch/h2w` node.
+  See BUGFIXES §31.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project

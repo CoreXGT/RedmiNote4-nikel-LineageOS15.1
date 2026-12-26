@@ -32,6 +32,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | Display | ⚠️ | ✅ nt35532_fhd_boe_vdo_lcm (BOE, verified locally) <br> ✅ nt35596_fhd_tianma_phantom (verified by the reporter of issue #3 on a Tianma unit; one triple-LCM kernel boots both) <br> ❓ nt35596_fhd_tianma_phantom_2 (alias compiled in, no hardware test yet) |
 | Touch | ⚠️ | ✅ FocalTech FT5346 (FT53D46), suspend/resume fixed (BUGFIXES §30) <br> ❌ Goodix GT915L (GT9XX, not compiled in yet) <br> ❌ Atmel maXTouch MXT308U (not compiled in yet) |
 | Sound | ✅ |  |
+| 3.5 mm headset | ✅ | detected, audio routes to headset and back (kernel ACCDET AP-EINT + framework flag; [BUGFIXES §31](device_xiaomi_nikel/BUGFIXES.md)) |
 | Wi-Fi | ✅ |  |
 | Bluetooth | ✅ |  |
 | GPS | ✅ |  |

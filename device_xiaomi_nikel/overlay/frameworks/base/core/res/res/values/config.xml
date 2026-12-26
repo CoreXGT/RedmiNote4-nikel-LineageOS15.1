@@ -67,6 +67,16 @@
         <item>"bt-dun"</item>
     </string-array>
 
+    <!--
+        3.5 mm audio jack: ACCDET reports SW_HEADPHONE_INSERT and
+        SW_MICROPHONE_INSERT as input switch events on the ACCDET input
+        device, not through a switch-class h2w node. Without this flag
+        InputManagerService ignores the switch events and
+        WiredAccessoryManager looks only for /sys/class/switch/h2w/state,
+        so the headset is never routed or shown in the UI.
+    -->
+    <bool name="config_useDevInputEventForAudioJack">true</bool>
+
     <!-- Multi-user (up to 4 users) -->
     <bool name="config_enableMultiUserUI">true</bool>
     <integer name="config_multiuserMaximumUsers">4</integer>

@@ -12,7 +12,7 @@ Everything not listed here is SHIFT's value.
 | `BUILD_ARM64_DTB_OVERLAY_IMAGE` | (unset) | off | no overlay image |
 | `MTK_DTBO_FEATURE` | (unset) | off | no overlay: single merged DTB like nikel stock |
 | `MTK_AB_OTA_UPDATER` | y | off | nikel has no A/B partitions (also drops slotselect from DT fstab) |
-| `CUSTOM_KERNEL_LCM` | "ft8716_fhd_dsi_cmd_shift5me" | "nt35596_fhd_tianma_phantom" | this phone's panel (lcm=1-nt35596_fhd_tianma_phantom) |
+| `CUSTOM_KERNEL_LCM` | "ft8716_fhd_dsi_cmd_shift5me" | "nt35532_fhd_boe_vdo_lcm nt35596_fhd_tianma_phantom" | this phone's panels: BOE + Tianma drivers both compiled, LK picks by `lcm=1-<name>`; the Tianma board revision (`nt35596_fhd_tianma_phantom_2`) is served by an alias registration (overlay 0021) |
 | `LCM_HEIGHT` | (unset) | "1920" | panel |
 | `LCM_WIDTH` | (unset) | "1080" | panel |
 | `MTK_LCM_DEVICE_TREE_SUPPORT` | (unset) | off | keeps lcm_i2c.c out (it would not conflict, but is unused) |
@@ -48,5 +48,7 @@ Everything not listed here is SHIFT's value.
 | `MTK_FLASHLIGHT` | y | y (V18) | camera HAL needs /dev/kd_camera_flashlight; nikel's flash chip (LM3643, KTD2684 on some units) not ported yet |
 | `CUSTOM_KERNEL_FLASHLIGHT` | "constant_flashlight" | "constant_flashlight" | as SHIFT: its LM3643 driver (same chip as nikel, `strobe_main@63` in nikel.dts). Works on nikel: torch and camera flash light up |
 | `MTK_IRTX_SUPPORT` | (unset) | y | nikel IR blaster (in Ruben's nikel defconfig) |
+| `ACCDET_EINT` | (unset) | y | 3.5 mm jack detect on the AP EINT: nikel wires ACCDET to GPIO92/EINT92 (`interrupts=<92 IRQ_TYPE_LEVEL_LOW>` + pinctrl `state_eint_as_int`, verified against the stock MIUI DTB and kernel strings: `accdet-eint`, `accdet set EINT finished`) |
+| `ACCDET_EINT_IRQ` | y | off | the PMIC-EINT path inherited from SHIFT5me never fires on nikel: no PMIC EINT line is wired to the jack, so plugging a headset raised no interrupt and Android never received `SW_HEADPHONE_INSERT` (headset never detected, issue #5) |
 
 
