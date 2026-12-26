@@ -71,10 +71,25 @@ static void fpc_clk_apply_locked(void)
 
 static int fpc_spi_probe(struct spi_device *spi)
 {
+	struct pinctrl *p;
+	struct pinctrl_state *def;
+
 	mutex_lock(&fpc_clk_lock);
 	fpc_spi = spi;
 	fpc_suspended = false;
 	fpc_clk_apply_locked();
+	/*
+	 * nikel: the pinctrl core does not bind the "default" state to the SPI1
+	 * controller (no pinctrl handle on 11012000.spi), so the SPI pins stay in
+	 * GPIO mode and the FPC TA cannot drive the sensor (fpc_tac_setup_cmd -3).
+	 * Force the controller's "default" state (SPI1 B-function) here.
+	 */
+	p = devm_pinctrl_get(&spi->master->dev);
+	if (!IS_ERR(p)) {
+		def = pinctrl_lookup_state(p, "default");
+		if (!IS_ERR(def))
+			pinctrl_select_state(p, def);
+	}
 	mutex_unlock(&fpc_clk_lock);
 	pr_info(FPC_TAG "spi%d ready, clock %s\n", spi->master->bus_num,
 		fpc_clk_on ? "on" : "off");

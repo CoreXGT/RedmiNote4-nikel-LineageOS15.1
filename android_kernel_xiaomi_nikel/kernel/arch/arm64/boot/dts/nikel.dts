@@ -1154,6 +1154,21 @@
 				};
 			};
 			nk_spi1_gpio_default: spi1_gpio_default {
+				/* nikel: SPI1 B-function so the hardware controller
+				 * (used by the FPC TA) drives the pins; empty default
+				 * left them in GPIO mode and fpc_tac_setup_cmd failed. */
+				pins_cmd_dat0 {
+					pins = <0xea01>;	/* GPIO234 SPI1_CLK_B */
+				};
+				pins_cmd_dat1 {
+					pins = <0xeb01>;	/* GPIO235 SPI1_MI_B  */
+				};
+				pins_cmd_dat2 {
+					pins = <0xec01>;	/* GPIO236 SPI1_MO_B  */
+				};
+				pins_cmd_dat3 {
+					pins = <0xed01>;	/* GPIO237 SPI1_CS_B  */
+				};
 			};
 			nk_spi1_cs_set_gpio237: spi1_cs_set@gpio237 {
 				pins_cmd_dat {
@@ -1740,7 +1755,7 @@
 		spi@11012000 {
 			#address-cells = <0x1>;
 			#size-cells = <0x0>;
-			pinctrl-names = "spi1_gpio_def", "spi1_cs_set", "spi1_cs_clr", "spi1_clk_set", "spi1_clk_clr", "spi1_miso_set", "spi1_miso_clr", "spi1_mosi_set", "spi1_mosi_clr";
+			pinctrl-names = "default", "spi1_cs_set", "spi1_cs_clr", "spi1_clk_set", "spi1_clk_clr", "spi1_miso_set", "spi1_miso_clr", "spi1_mosi_set", "spi1_mosi_clr";
 			pinctrl-0 = <&nk_spi1_gpio_default>;
 			pinctrl-1 = <&nk_spi1_cs_set_gpio237>;
 			pinctrl-2 = <&nk_spi1_cs_clear_gpio237>;
@@ -1755,7 +1770,7 @@
 				compatible = "fpc,fpc1020";
 				reg = <0x0>;
 				spi-max-frequency = <0xf42400>;
-				fpc,gpio_reset = <0x2b>;
+				fpc,gpio_reset = <0x100>;
 			};
 		};
 		i2c@11013000 {
@@ -2044,6 +2059,8 @@
 			interrupts = <0x55 0x2>;
 			debounce = <0x55 0x0>;
 			status = "okay";
+			rst-gpio = <68>;
+			int-gpio = <85>;
 			tpd-resolution = <0x438 0x780>;
 			use-tpd-button = <0x1>;
 			tpd-key-num = <0x3>;

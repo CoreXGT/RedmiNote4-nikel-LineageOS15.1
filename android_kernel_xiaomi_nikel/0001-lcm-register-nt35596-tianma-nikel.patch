@@ -1,17 +1,28 @@
---- a/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c	2026-11-08 17:34:30.625848672 +0100
-+++ b/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c	2026-11-08 17:34:30.640927336 +0100
-@@ -33,7 +33,15 @@
+diff --git a/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c b/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c
+index 97341549..a2b8c7fb 100644
+--- a/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c
++++ b/drivers/misc/mediatek/lcm/mt65xx_lcm_list.c
+@@ -33,7 +33,24 @@ LCM_DSI_MODE_CON lcm_dsi_mode;
  #define LCD_DEBUG(fmt, args...)  pr_debug("[KERNEL/LCM]"fmt, ##args)
  #endif
  
 +#if defined(NT35596_FHD_TIANMA_PHANTOM)
-+/* Redmi Note 4 MTK (nikel), Tianma panel */
++/* Redmi Note 4 MTK (nikel), Tianma panel (+ _2 board revision) */
 +extern LCM_DRIVER nt35596_fhd_tianma_phantom_lcm_drv;
++	extern LCM_DRIVER nt35596_fhd_tianma_phantom_2_lcm_drv;
++#endif
++#if defined(NT35532_FHD_BOE_VDO_LCM)
++/* Redmi Note 4 MTK (nikel), BOE panel */
++extern LCM_DRIVER nt35532_fhd_boe_vdo_lcm_drv;
 +#endif
 +
  LCM_DRIVER *lcm_driver_list[] = {
 +#if defined(NT35596_FHD_TIANMA_PHANTOM)
 +	&nt35596_fhd_tianma_phantom_lcm_drv,
++	&nt35596_fhd_tianma_phantom_2_lcm_drv,
++#endif
++#if defined(NT35532_FHD_BOE_VDO_LCM)
++	&nt35532_fhd_boe_vdo_lcm_drv,
 +#endif
  #if defined(FT8716_FHD_DSI_CMD_SHIFT5ME)
  	&ft8716_fhd_dsi_cmd_shift5me_lcm_drv,

@@ -26,6 +26,7 @@
 #include <linux/i2c.h>
 #include <linux/sched.h>
 #include <linux/kthread.h>
+#include <linux/atomic.h>
 #include <linux/wait.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
@@ -57,7 +58,7 @@ extern int tpd_type_cap;
 static struct i2c_client *nk_client;
 static struct task_struct *nk_thread;
 static DECLARE_WAIT_QUEUE_HEAD(nk_waiter);
-static int nk_flag;
+static atomic_t nk_pending;
 static unsigned int nk_irq;
 static int nk_suspended;
 static int nk_key_active;	/* key strip currently touched (for the debug log) */
@@ -154,7 +155,6 @@ static void nk_report(const u8 *buf)
 			}
 			continue;
 		}
-		input_report_abs(tpd->dev, ABS_MT_TRACKING_ID, id);
 		input_report_abs(tpd->dev, ABS_MT_TOUCH_MAJOR, 1);
 		input_report_abs(tpd->dev, ABS_MT_POSITION_X, x);
 		input_report_abs(tpd->dev, ABS_MT_POSITION_Y, y);
@@ -197,22 +197,31 @@ static int nk_event_thread(void *unused)
 	sched_setscheduler(current, SCHED_RR, &param);
 
 	while (!kthread_should_stop()) {
-		wait_event_interruptible(nk_waiter, nk_flag != 0 || kthread_should_stop());
-		nk_flag = 0;
+		wait_event_interruptible(nk_waiter, atomic_read(&nk_pending) || kthread_should_stop());
 		if (kthread_should_stop())
 			break;
-		if (nk_read_report() < 0)
-			continue;
-		if ((nk_rx[0] & 0x70) != 0)
-			continue;	/* not in normal operating mode */
-		nk_report(nk_rx);
+		/*
+		 * Drain EVERY pending interrupt. A boolean flag would coalesce the
+		 * lift IRQ with the previous contact IRQ; the controller then stops
+		 * firing, the stale (finger-down) report is read once and the lift is
+		 * lost -> every tap looks like a long press. A counter + drain reads
+		 * the lift report (n==0) too.
+		 */
+		while (atomic_read(&nk_pending)) {
+			atomic_dec(&nk_pending);
+			if (nk_read_report() < 0)
+				continue;
+			if ((nk_rx[0] & 0x70) != 0)
+				continue;	/* not in normal operating mode */
+			nk_report(nk_rx);
+		}
 	}
 	return 0;
 }
 
 static irqreturn_t nk_irq_handler(int irq, void *dev_id)
 {
-	nk_flag = 1;
+	atomic_inc(&nk_pending);
 	wake_up_interruptible(&nk_waiter);
 	return IRQ_HANDLED;
 }

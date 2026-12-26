@@ -1,0 +1,183 @@
+diff --git a/drivers/input/touchscreen/mediatek/ft5346/focaltech_core.c b/drivers/input/touchscreen/mediatek/ft5346/focaltech_core.c
+--- a/drivers/input/touchscreen/mediatek/ft5346/focaltech_core.c
++++ b/drivers/input/touchscreen/mediatek/ft5346/focaltech_core.c
+@@ -491,7 +491,7 @@
+ 
+ 	ret = fts_i2c_read(fts_i2c_client, buf, 1, buf, POINT_READ_BUF);
+ 	if (ret < 0) {
+-		printk("[B]Read touchdata failed, ret: %d", ret);
++		pr_debug("[B]Read touchdata failed, ret: %d", ret);
+ 		return ret;
+ 	}
+ 	ret = data->touchs;
+@@ -554,17 +554,17 @@
+ 	if (data->au8_touch_event[i] == 0
+ 		|| data->au8_touch_event[i] == 2) {
+ 		if (data->au8_touch_event[i] == 0) {
+-			printk("[B]Key(%d, %d) DOWN!", data->au16_x[0],
++			pr_debug("[B]Key(%d, %d) DOWN!", data->au16_x[0],
+ 				 data->au16_y[0]);
+ 		}
+ 		tpd_button(data->au16_x[0], data->au16_y[0], 1);
+-		printk("[B]Key(%d, %d) DOWN!", data->au16_x[0],
++		pr_debug("[B]Key(%d, %d) DOWN!", data->au16_x[0],
+ 			  data->au16_y[0]);
+ 	} else {
+ 		tpd_button(data->au16_x[0], data->au16_y[0], 0);
+-		printk("[B]Key(%d, %d) UP!", data->au16_x[0],
++		pr_debug("[B]Key(%d, %d) UP!", data->au16_x[0],
+ 			  data->au16_y[0]);
+-		printk("[B]Key(%d, %d) UP!", data->au16_x[0],
++		pr_debug("[B]Key(%d, %d) UP!", data->au16_x[0],
+ 			  data->au16_y[0]);
+ 	}
+ 
+@@ -598,7 +598,7 @@
+ 		if (data->au8_touch_event[i] == 0
+ 		    || data->au8_touch_event[i] == 2) {
+ 			if (data->au8_touch_event[i] == 0) {
+-				printk("[B]P%d(%4d,%4d)[tm:%d] DOWN!",
++				pr_debug("[B]P%d(%4d,%4d)[tm:%d] DOWN!",
+ 				data->au8_finger_id[i],
+ 				data->au16_x[i], data->au16_y[i],
+ 				data->area[i]);
+@@ -611,7 +611,7 @@
+ 					if (data->pressure[i] > 0) {
+ 						pressure = data->pressure[i];
+ 					} else {
+-						printk("[B]Illegal pressure: %d", data->pressure[i]);
++						pr_debug("[B]Illegal pressure: %d", data->pressure[i]);
+ 						pressure = 1;
+ 					}
+ 				} else {
+@@ -623,7 +623,7 @@
+ 			if (data->area[i] > 0) {
+ 				input_report_abs(tpd->dev, ABS_MT_TOUCH_MAJOR, data->area[i]);	/* 0x05 */
+ 			} else {
+-				printk("[B]Illegal touch-major: %d", data->area[i]);
++				pr_debug("[B]Illegal touch-major: %d", data->area[i]);
+ 				input_report_abs(tpd->dev, ABS_MT_TOUCH_MAJOR, 1);	/* 0x05 */
+ 			}
+ 			input_report_abs(tpd->dev, ABS_MT_POSITION_X,
+@@ -634,12 +634,12 @@
+ 			data->touchs |= BIT(data->au8_finger_id[i]);
+ 
+ 			if (FTS_REPORT_PRESSURE_EN) {
+-				printk("[B]P%d(%4d,%4d)[p:%d,tm:%d] DOWN!",
++				pr_debug("[B]P%d(%4d,%4d)[p:%d,tm:%d] DOWN!",
+ 					  data->au8_finger_id[i],
+ 					  data->au16_x[i], data->au16_y[i],
+ 					  pressure, data->area[i]);
+ 			} else {
+-				printk("[B]P%d(%4d,%4d)[tm:%d] DOWN!",
++				pr_debug("[B]P%d(%4d,%4d)[tm:%d] DOWN!",
+ 					  data->au8_finger_id[i],
+ 					  data->au16_x[i], data->au16_y[i],
+ 					  data->area[i]);
+@@ -652,16 +652,16 @@
+ 				input_report_abs(tpd->dev, ABS_MT_PRESSURE, 0);
+ 			}
+ 			data->touchs &= ~BIT(data->au8_finger_id[i]);
+-			printk("[B]P%d UP!", data->au8_finger_id[i]);
+-			printk("[B]P%d UP!", data->au8_finger_id[i]);
++			pr_debug("[B]P%d UP!", data->au8_finger_id[i]);
++			pr_debug("[B]P%d UP!", data->au8_finger_id[i]);
+ 		}
+ 
+ 	}
+ 	for (i = 0; i < tpd_dts_data.touch_max_num; i++) {
+ 		if (BIT(i) & (data->touchs ^ touchs)) {
+-			printk("[B]P%d UP!", i);
++			pr_debug("[B]P%d UP!", i);
+ 			reported = true;
+-			printk("[B]P%d UP!", i);
++			pr_debug("[B]P%d UP!", i);
+ 			data->touchs &= ~BIT(i);
+ 			input_mt_slot(tpd->dev, i);
+ 			input_mt_report_slot_state(tpd->dev, MT_TOOL_FINGER,
+@@ -686,7 +686,7 @@
+ 
+ 	if (reported) {
+ 		if ((data->touch_point == up_point) || !data->touch_point_num) {
+-			printk("[B]Points All UP!");
++			pr_debug("[B]Points All UP!");
+ 			input_report_key(tpd->dev, BTN_TOUCH, 0);
+ 		} else {
+ 			input_report_key(tpd->dev, BTN_TOUCH, 1);
+@@ -795,9 +795,6 @@
+ }
+ 
+ // rn4x
+-int FG_charging_status = 0;
+-int charging_flag = 0;
+-
+ static int touch_event_handler(void *unused)
+ {
+ 	int i = 0;
+@@ -825,21 +822,6 @@
+ 
+ 		set_current_state(TASK_RUNNING);
+ 
+-		if((FG_charging_status != 0) && (charging_flag == 0))
+-		{
+-			charging_flag = 1;
+-            fts_write_reg(i2c_client, 0x8B, 2);
+-		}
+-		else
+-		{
+-			if((FG_charging_status  == 0) && (charging_flag == 1))
+-			{
+-				charging_flag = 0;
+-                fts_write_reg(i2c_client, 0x8B, 2);
+-			}
+-		}
+-
+-
+ 		ret = fts_read_reg(fts_i2c_client, 0xD0, &state);
+ 		if (ret < 0)
+ 		{
+@@ -1292,37 +1274,22 @@
+ static void tpd_resume(struct device *h)
+ {
+     printk("tpd_resume enter\n");
+-	tpd_gpio_enable_regulator_output(1);
+-	tpd_gpio_output(tpd_rst_gpio_number, 0);
+-	msleep(20);
+-	tpd_gpio_output(tpd_rst_gpio_number, 1);
+-	msleep(200);
+-
+-	fts_write_reg(fts_i2c_client, 0xD0, 2);
++	/*
++	 * Keep the controller powered and in its working mode across the
++	 * screen cycle.  Power-cycling it here only asserted reset; it did
++	 * not replay the probe initialization, so the panel stopped
++	 * reporting touches after resume until the next full reboot.
++	 */
+ 	fts_release_all_finger();
+ 	enable_irq(touch_irq);
+-	FG_charging_status = charging_flag == 0;
+ 	tfs_tp_set_cover_mode();
+ }
+ 
+ static void tpd_suspend(struct device *h)
+ {
+     printk("tpd_suspend enter\n");
+-	fts_write_reg(i2c_client, 0xD0, 2);
+-	fts_write_reg(i2c_client, 0xD0, 2);
+-	fts_write_reg(i2c_client, 0xD1, 2);
+-	fts_write_reg(i2c_client, 0xD2, 2);
+-	fts_write_reg(i2c_client, 0xD5, 2);
+-	fts_write_reg(i2c_client, 0xD6, 2);
+-	fts_write_reg(i2c_client, 0xD7, 2);
+-	fts_write_reg(i2c_client, 0xD8, 2);
+-	  
+-	msleep(10);
+-
+-	disable_irq(touch_irq);
+-	fts_write_reg(i2c_client, 0xA5, 2);
+-	tpd_gpio_enable_regulator_output(0);
+ 	fts_release_all_finger();
++	disable_irq(touch_irq);
+ }
+ // end rn4x
+ 

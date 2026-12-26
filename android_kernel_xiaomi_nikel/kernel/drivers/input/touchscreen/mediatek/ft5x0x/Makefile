@@ -5,4 +5,6 @@ ccflags-y += -I$(srctree)/drivers/input/touchscreen/mediatek/
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat/
 ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat/$(MTK_PLATFORM)/include/
 
-obj-y	+=  nikel_ft5346.o
+# nikel: nikel_ft5346.c replaced by the stock focaltech driver (ft5346/, built
+# from the parent mediatek/Makefile) which does the full controller init.
+# obj-y += nikel_ft5346.o  (disabled)

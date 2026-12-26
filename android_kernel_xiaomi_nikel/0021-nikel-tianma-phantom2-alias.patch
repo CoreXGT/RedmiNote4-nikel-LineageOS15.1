@@ -1,0 +1,21 @@
+--- a/drivers/misc/mediatek/lcm/nt35596_fhd_tianma_phantom/nt35596_fhd_tianma_phantom.c
++++ b/drivers/misc/mediatek/lcm/nt35596_fhd_tianma_phantom/nt35596_fhd_tianma_phantom.c
+@@ -1525,3 +1525,18 @@
+ 	.compare_id		= lcm_compare_id,
+ 	.set_backlight_cmdq	= lcm_setbacklight_cmdq,
+ };
++
++/* nikel: second board revision of the same Tianma panel. Stock MIUI's LK
++ * reports it as nt35596_fhd_tianma_phantom_2 (selected by boardid in LK);
++ * disp_lcm_probe matches the LCM_DRIVER .name against the LK string, so
++ * register the identical ops under the _2 name too. */
++LCM_DRIVER nt35596_fhd_tianma_phantom_2_lcm_drv = {
++	.name			= "nt35596_fhd_tianma_phantom_2",
++	.set_util_funcs		= lcm_set_util_funcs,
++	.get_params		= lcm_get_params,
++	.init			= lcm_init,
++	.suspend		= lcm_suspend,
++	.resume			= lcm_resume,
++	.compare_id		= lcm_compare_id,
++	.set_backlight_cmdq	= lcm_setbacklight_cmdq,
++};

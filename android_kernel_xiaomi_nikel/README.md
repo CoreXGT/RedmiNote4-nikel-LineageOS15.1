@@ -9,7 +9,7 @@ Oreo kernel:
 - **Base:** [SHIFTPHONES/android_kernel_shift_mt6797](https://github.com/SHIFTPHONES/android_kernel_shift_mt6797),
   branch `shift-8.0-mtk` (Linux 3.18)
 - **This repository:** nikel's device tree and defconfig, nikel drivers, and
-  numbered patches to SHIFT's files
+  numbered patches, mostly to SHIFT's existing files
 
 The build-tools repository (`nikel_setup_and_build.sh`) clones SHIFT's kernel,
 copies `kernel/` over it, applies the patches in order and builds
@@ -21,7 +21,7 @@ already in the tree is detected and skipped.
 | Path | What it is |
 |---|---|
 | `kernel/` | new files, copied into the kernel tree at the same paths |
-| `0001-…patch` … `0014-…patch` | changes to SHIFT's existing files, applied at the tree root with `git apply` |
+| `0001-…patch` … `0024-…patch` | numbered changes, applied at the tree root with `git apply`, in order. Most patch SHIFT's existing files; 0016/0017/0019 patch the overlay's own `nikel.dts`, 0020 the overlay defconfig, 0021 the overlay Tianma driver and 0022 the overlay touch driver, so on a tree that already carries the final overlay files those are detected as already applied and skipped |
 | `nikel_defconfig.changes.md` | every config difference from SHIFT's `SHIFT5me_defconfig`, and why |
 | `README-panel.md` | notes on the display panel driver |
 | `nikel-cw2015-profile.md` | backup of the battery gauge profile read from a working nikel |
@@ -33,8 +33,11 @@ already in the tree is detected and skipped.
 |---|---|
 | `arch/arm64/boot/dts/nikel.dts` | nikel board description: pins, supplies, I2C devices, built on SHIFT's MT6797 base |
 | `arch/arm64/configs/nikel_defconfig` | kernel configuration (Trustonic TEE, nikel drivers, SHIFT-only parts off) |
-| `drivers/misc/mediatek/lcm/nt35596_fhd_tianma_phantom/` | Tianma NT35596 1080p panel |
-| `drivers/input/touchscreen/mediatek/ft5x0x/nikel_ft5346.c` | FT5346 touch plus the 3 capacitive keys. Read-only: it never writes touch firmware |
+| `drivers/misc/mediatek/lcm/nt35532_fhd_boe_vdo_lcm/` | BOE NT35532 FHD panel, from the stock kernel (the 20261206 ROM shipped only this one); registered together with the Tianma driver by patch 0001 |
+| `drivers/misc/mediatek/lcm/nt35596_fhd_tianma_phantom/` | Tianma NT35596 1080p panel; the `nt35596_fhd_tianma_phantom_2` board revision is registered as an alias by patch 0021 |
+| `drivers/input/touchscreen/mediatek/ft5346/` | stock Xiaomi FocalTech FT5346 driver (core, ctl, ex_fun, flash, gesture + firmware tables) — this is what the kernel builds; patch 0022 reworks its suspend/resume (touch went sticky/garbled after lock/unlock, issue #3) |
+| `drivers/input/touchscreen/mediatek/Makefile` | replaces SHIFT's touchscreen Makefile: builds `ft5346/` instead of SHIFT's `ft5x0x/` |
+| `drivers/input/touchscreen/mediatek/ft5x0x/nikel_ft5346.c` | the earlier read-only FT5346 driver, kept for reference but no longer compiled (its line in the `ft5x0x` Makefile is disabled) |
 | `drivers/misc/mediatek/power/mt6797/bq24296*` | BQ24296 charger (4.4 V, JEITA) |
 | `drivers/misc/mediatek/power/mt6797/nikel_cw2015.c` | CW2015 fuel gauge, read-only |
 | `drivers/misc/mediatek/sensors-1.0/…/bmi160*-i2c` | BMI160 accelerometer/gyroscope over I2C |
@@ -44,12 +47,13 @@ already in the tree is detected and skipped.
 | `drivers/misc/mediatek/cmdq/v2/cmdq_mdp_meta.{c,h}` | newer MDP command-queue ioctls (video colour conversion, scaling, rotation) |
 | `drivers/input/misc/nikel_fpc_irq.c` | FPC1145 fingerprint sensor interrupt, reset and SPI clock for the TEE |
 | `drivers/misc/mediatek/imgsensor/src/mt6797/camera_project/nikel/` | camera power sequence, S5K3L8 main and S5K5E8YX front sensor drivers |
+| `fs/exfat/` | Samsung exFAT driver (3.18-adapted), registered as `sdfat` because MTK's vold mounts exFAT under that name; hooked into `fs/Kconfig` + `fs/Makefile` by patch 0020 |
 
 ## Patches
 
 | Patch | What it changes |
 |---|---|
-| `0001-lcm-register-nt35596-tianma-nikel` | registers the nikel panel driver |
+| `0001-lcm-register-nt35596-tianma-nikel` | registers the nikel panel drivers in SHIFT's LCM list: BOE (`nt35532_fhd_boe_vdo_lcm`) + Tianma (`nt35596_fhd_tianma_phantom`, with the `_2` board revision extern); LK picks the matching one at boot |
 | `0002-nikel-cw2015-battery-percentage` | battery percentage from the CW2015 gauge, with fallback to the PMIC gauge |
 | `0003-nikel-disp-abi-for-shift-hwcomposer` | display ioctl layout expected by SHIFT's Oreo hwcomposer |
 | `0004-nikel-speaker-amp` | speaker amplifier enable pin |
@@ -63,6 +67,16 @@ already in the tree is detected and skipped.
 | `0012-nikel-fpc-irq-hooks` | hooks for the fingerprint interrupt driver |
 | `0013-nikel-camera-sensor-list-order` | sensor list order that matches SHIFT's camera HAL slots |
 | `0014-nikel-main-af-dw9718` | main camera focus motor (DW9718, protocol from the stock kernel) |
+| `0015-nikel-bmi160-reset-hw-offset` | clears the BMI160's stored hardware offset at probe (wrong accelerometer rest offset) |
+| `0016-nikel-mag-direction-identity` | YAS537 axis identity in nikel.dts (the compass read 180° wrong) |
+| `0017-nikel-fingerprint` | nikel.dts: disables the FPC1145 node (it claims GPIO86, conflicting with the Goodix IRQ) and wires the Goodix fingerprint node |
+| `0018-nikel-kpd-volume-wake` | makes the keypad a wakeup source so the volume keys can wake the device from suspend |
+| `0019-nikel-msdc1-insert-cfg` | microSD: msdc1 insert_cfg pinctrl + 50 MHz max-frequency (the card was not detected) |
+| `0020-nikel-exfat` | hooks `fs/Kconfig` + `fs/Makefile` for the Samsung exFAT driver shipped in `kernel/fs/exfat/` (it registers as `sdfat` because MTK's vold mounts exFAT under that name); the `CONFIG_EXFAT_FS` / `CONFIG_NTFS_FS` lines are part of the shipped defconfig |
+| `0021-nikel-tianma-phantom2-alias` | registers `nt35596_fhd_tianma_phantom_2` (second board revision of the same Tianma panel) as an alias |
+| `0022-nikel-ft5346-touch-keep-powered` | FT5346 suspend/resume: keep the controller powered across suspend and replay the full probe init on resume, instead of power-cycling + writing a partial register set (sticky/garbled touch after lock/unlock; issue #3) |
+| `0023-nikel-hps-four-little-core-floor` | hotplug strategy: floor the little cluster at the perf-service request, so PPM's one-core idle drops do not stall the UI/touch threads |
+| `0024-nikel-mu3d-charger-detect` | MU3D USB: charger-type and VBUS detection fall back to standard-host + the PMIC chrdet bit when the smart-battery framework is off |
 
 ## Status
 
@@ -75,12 +89,13 @@ already in the tree is detected and skipped.
 - Sensors: accelerometer, gyroscope, light, proximity, compass
 - IR blaster
 - Video playback (MDP)
-- Fingerprint (FPC1145)
+- Fingerprint (Goodix GF3258; the FPC1145 node is disabled — GPIO86 conflict)
+- 3.5 mm headset jack detection (ACCDET on the AP EINT, GPIO92; the framework flag that consumes it ships in the ROM's device tree)
 - Front and main camera, flash and torch
 
 **Not working yet:**
 - Main camera autofocus: the focus motor does not answer on I2C, most likely an unpowered supply
-- Touch firmware upgrade: left out on purpose, so the driver never writes firmware
+- Touch firmware upgrade: disabled on purpose — the Kconfig gate (`TOUCHSCREEN_MTK_FT5346` / `FT_AUTO_UPGRADE_SUPPORT`, `CUST_FTS_APK_DEBUG`) is not set in the defconfig, even though the stock FocalTech driver ships with firmware tables
 
 ## Safety
 

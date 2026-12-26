@@ -50,5 +50,13 @@ Everything not listed here is SHIFT's value.
 | `MTK_IRTX_SUPPORT` | (unset) | y | nikel IR blaster (in Ruben's nikel defconfig) |
 | `ACCDET_EINT` | (unset) | y | 3.5 mm jack detect on the AP EINT: nikel wires ACCDET to GPIO92/EINT92 (`interrupts=<92 IRQ_TYPE_LEVEL_LOW>` + pinctrl `state_eint_as_int`, verified against the stock MIUI DTB and kernel strings: `accdet-eint`, `accdet set EINT finished`) |
 | `ACCDET_EINT_IRQ` | y | off | the PMIC-EINT path inherited from SHIFT5me never fires on nikel: no PMIC EINT line is wired to the jack, so plugging a headset raised no interrupt and Android never received `SW_HEADPHONE_INSERT` (headset never detected, issue #5) |
+| `USB_XHCI_MTK` | y | off | nikel's micro-USB runs on MTK's MU3D driver (`USB_MU3D_DRV=y`); SHIFT's dual-mode XHCI path is unused (its charger-detect glue is patched by overlay 0024) |
+| `USB_MTK_DUALMODE` | y | off | as above |
+| `MTK_TINYSYS_SCP_SUPPORT` | y | off | the SCP is a MediaTek DSP that needs firmware we do not ship; nothing on nikel uses it (see BUGFIXES, glance gestures) |
+| `MTK_FINGERPRINT_SUPPORT` | off | y | Goodix fingerprint, enroll + unlock (see BUGFIXES for the gatekeeper-token and userspace work behind it) |
+| `MTK_FINGERPRINT_SELECT` | off | "GF3258" | the Goodix sensor of nikel's fingerprint units |
+| `GOODIX_FINGERPRINT` | (unset) | y | Goodix fingerprint driver |
+| `EXFAT_FS` | (unset) | y | microSD exFAT: Samsung exfat driver shipped in the overlay (`kernel/fs/exfat/`), hooked in by 0020, registered as `sdfat` because MTK's vold mounts exFAT under that name |
+| `NTFS_FS` | (unset) | y | microSD NTFS, enabled in the same overlay 0020 |
 
 

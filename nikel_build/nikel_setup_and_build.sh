@@ -113,11 +113,15 @@ git checkout origin/shift-8.0-mtk -- "$LCM_LIST" 2>/dev/null || git checkout -- 
 # A patch that is already in the tree (earlier run) is detected and skipped.
 for P in "$OV"/0*.patch; do
     [ -f "$P" ] || continue
-    if git apply --check "$P" 2>/dev/null; then
+    # Reverse check FIRST: a patch whose content is already in the tree must be
+    # skipped even when a second application would also be possible.
+    # EOF-append patches (e.g. 0021, the Tianma _2 alias) re-apply cleanly at
+    # the same spot and would duplicate their block if forward-checked first.
+    if git apply -R --check "$P" 2>/dev/null; then
+        echo "already in place: $(basename "$P")"
+    elif git apply --check "$P" 2>/dev/null; then
         git apply "$P"
         echo "applied: $(basename "$P")"
-    elif git apply -R --check "$P" 2>/dev/null; then
-        echo "already in place: $(basename "$P")"
     else
         echo "PATCH DID NOT APPLY: $(basename "$P") - stop and report this."
         exit 1

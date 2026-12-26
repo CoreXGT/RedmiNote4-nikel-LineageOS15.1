@@ -1,0 +1,42 @@
+diff --git a/arch/arm64/boot/dts/nikel.dts b/arch/arm64/boot/dts/nikel.dts
+--- a/arch/arm64/boot/dts/nikel.dts
++++ b/arch/arm64/boot/dts/nikel.dts
+@@ -83,13 +83,16 @@
+ 			status = "okay";
+ 			clk_src = [02];
+ 			bus-width = <0x4>;
+-			max-frequency = <0xbebc200>;
++			max-frequency = <0x2faf080>;
+ 			msdc-sys-suspend;
+ 			cap-sd-highspeed;
+-			sd-uhs-sdr12;
+-			sd-uhs-sdr25;
+-			sd-uhs-sdr50;
+-			sd-uhs-sdr104;
++			/* nikel: UHS modes (SDR104/SDR50 @ 200/100MHz) removed - the
++			 * card times out on CMD13 (error -110) at SDR104; force
++			 * high-speed 50MHz so the card can be read. Also add the
++			 * insert_cfg pinctrl state the mtk-msdc driver requires. */
++			pinctrl-names = "default","insert_cfg";
++			pinctrl-0 = <&mmc1_pins_insert_default>;
++			pinctrl-1 = <&mmc1_pins_insert_cfg>;
+ 			pinctl = <0x5>;
+ 			pinctl_sdr104 = <0x6>;
+ 			pinctl_sdr50 = <0x7>;
+@@ -2973,3 +2976,16 @@
+ 		is_batch_supported = <0x0>;
+ 	};
+ };
++
++&pio {
++	mmc1_pins_insert_default: mmc1_ins_default {
++	};
++	mmc1_pins_insert_cfg: mmc1_ins_cfg {
++		pins_insert {
++			pins = <PINMUX_GPIO67__FUNC_EINT6>;
++			input-schmitt-enable = <1>;
++			slew-rate = <0>;
++			bias-pull-up = <00>;
++		};
++	};
++};

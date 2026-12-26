@@ -1,0 +1,53 @@
+diff --git a/drivers/misc/mediatek/sensors-1.0/accelerometer/bmi160-i2c/bmi160_acc.c b/drivers/misc/mediatek/sensors-1.0/accelerometer/bmi160-i2c/bmi160_acc.c
+index 8f3229ee..4b3a0a5e 100644
+--- a/drivers/misc/mediatek/sensors-1.0/accelerometer/bmi160-i2c/bmi160_acc.c
++++ b/drivers/misc/mediatek/sensors-1.0/accelerometer/bmi160-i2c/bmi160_acc.c
+@@ -45,6 +45,14 @@
+ #include <linux/i2c.h>
+ 
+ #define SW_CALIBRATION
++/* nikel: BMI160 offset compensation registers (datasheet 0x71-0x77):
++ * 0x71-0x73 accel offset x/y/z, 0x74-0x76 gyro offset, 0x77 enable bits
++ * (acc_off_en/gyr_off_en). The vendor driver never defined or cleared
++ * these, so the NVM-backed offsets left over from the MIUI calibration
++ * were applied to every sample. */
++#ifndef BMI160_ACC_REG_OFSX
++#define BMI160_ACC_REG_OFSX			0x71
++#endif
+ 
+ #define BMM050_DEFAULT_DELAY	100
+ #define CALIBRATION_DATA_SIZE	12
+@@ -315,15 +323,14 @@ static int BMI160_ACC_ReadOffset(struct bmi160_acc_data *obj, s8 ofs[BMI160_ACC_
+ static int BMI160_ACC_ResetCalibration(struct bmi160_acc_data *obj)
+ {
+ 	int err = 0;
+-#ifdef SW_CALIBRATION
+-
+-#else
+-	u8 ofs[4] = { 0, 0, 0, 0 };
+-
+-	err = BMP160_spi_write_bytes(NULL, BMI160_ACC_REG_OFSX, ofs, 4);
++	/* nikel: SW_CALIBRATION used to skip the hardware offset write, so
++	 * stale offset registers (left over from the MIUI calibration) were
++	 * never cleared and every sample carried a fixed offset of up to
++	 * ~1g. Always zero the hardware offset registers on reset. */
++	u8 ofs[7] = { 0, 0, 0, 0, 0, 0, 0 };
++	err = BMP160_spi_write_bytes(NULL, BMI160_ACC_REG_OFSX, ofs, 7);
+ 	if (err)
+ 		GSE_ERR("write offset failed.\n");
+-#endif
+ 	memset(obj->cali_sw, 0x00, sizeof(obj->cali_sw));
+ 	memset(obj->offset, 0x00, sizeof(obj->offset));
+ 	return err;
+@@ -406,6 +413,11 @@ static int BMI160_ACC_WriteCalibration(struct bmi160_acc_data *obj, int dat[BMI1
+ 		GSE_ERR("read offset fail, %d\n", err);
+ 		return err;
+ 	}
++	/* nikel: the MTK HAL restores a bogus NVRAM-backed calibration (it
++	 * was written while the phone was not flat), offsetting every
++	 * sample by up to ~1g. Ignore HAL calibration writes so the
++	 * hardware offset cleared at probe stays in effect. */
++	dat[0] = dat[1] = dat[2] = 0;
+ 	GSE_LOG("OLDOFF: (%+3d %+3d %+3d): (%+3d %+3d %+3d) / (%+3d %+3d %+3d)\n",
+ 		raw[BMI160_ACC_AXIS_X], raw[BMI160_ACC_AXIS_Y], raw[BMI160_ACC_AXIS_Z],
+ 		obj->offset[BMI160_ACC_AXIS_X], obj->offset[BMI160_ACC_AXIS_Y],

@@ -43,14 +43,19 @@ The TPS65132 bias chip is bound by this driver through nikel's DT node
    list entry to `mt65xx_lcm_list.c`, guarded by `NT35596_FHD_TIANMA_PHANTOM`,
    which SHIFT's lcm Makefile generates from `CONFIG_CUSTOM_KERNEL_LCM`).
 3. Use the `nikel.dts` from this package (it contains the `nikel_lcm_gpio` node).
-4. In the nikel defconfig:
+4. In the nikel defconfig (current value — the BOE driver and this one are
+   both compiled and LK picks by `lcm=1-<name>`):
 
    ```
-   CONFIG_CUSTOM_KERNEL_LCM="nt35596_fhd_tianma_phantom"
+   CONFIG_CUSTOM_KERNEL_LCM="nt35532_fhd_boe_vdo_lcm nt35596_fhd_tianma_phantom"
    CONFIG_LCM_HEIGHT="1920"
    CONFIG_LCM_WIDTH="1080"
    # CONFIG_MTK_LCM_DEVICE_TREE_SUPPORT is not set
    ```
+
+   The BOE driver (`nt35532_fhd_boe_vdo_lcm/`) ships in the overlay since the
+   triple-LCM fix, and the `nt35596_fhd_tianma_phantom_2` board revision is
+   registered as an alias of this driver by overlay patch 0021.
 
 ## What to look for in the first boot log
 

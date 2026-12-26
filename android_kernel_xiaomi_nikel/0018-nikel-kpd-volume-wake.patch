@@ -1,0 +1,49 @@
+diff --git a/drivers/input/keyboard/mediatek/kpd.c b/drivers/input/keyboard/mediatek/kpd.c
+--- a/drivers/input/keyboard/mediatek/kpd.c
++++ b/drivers/input/keyboard/mediatek/kpd.c
+@@ -20,6 +20,7 @@
+ #include <linux/of_address.h>
+ #include <linux/of_irq.h>
+ #include <linux/clk.h>
++#include <linux/pm_wakeup.h>
+ 
+ #define KPD_NAME	"mtk-kpd"
+ #define MTK_KP_WAKESOURCE	/* this is for auto set wake up source */
+@@ -822,6 +823,11 @@
+ 		return -ENODEV;
+ 	}
+ 	kpd_info("kp base: 0x%p, addr:0x%p,  kp irq: %d\n", kp_base, &kp_base, kp_irqnr);
++	/* nikel: make the keypad a wakeup source so the volume keys can
++	 * wake the device from suspend (the power key is failing). The
++	 * platform device owns the EINT IRQ, so enable it as a wakeup
++	 * source by default. */
++	device_init_wakeup(&pdev->dev, true);
+ 	/* initialize and register input device (/dev/input/eventX) */
+ 	kpd_input_dev = input_allocate_device();
+ 	if (!kpd_input_dev) {
+@@ -884,6 +890,7 @@
+ 		input_free_device(kpd_input_dev);
+ 		return r;
+ 	}
++	device_init_wakeup(&kpd_input_dev->dev, true);
+ 
+ 	/* register device (/dev/mt6575-kpd) */
+ 	kpd_dev.parent = &pdev->dev;
+@@ -948,12 +955,11 @@
+ {
+ 	kpd_suspend = true;
+ #ifdef MTK_KP_WAKESOURCE
+-	if (call_status == 2) {
+-		kpd_print("kpd_early_suspend wake up source enable!! (%d)\n", kpd_suspend);
+-	} else {
+-		kpd_wakeup_src_setting(0);
+-		kpd_print("kpd_early_suspend wake up source disable!! (%d)\n", kpd_suspend);
+-	}
++	/* nikel: keep the keypad enabled during suspend so the volume
++	 * keys can wake the device (power key is failing). The EINT is a
++	 * wakeup source via device_init_wakeup() in probe. */
++	kpd_wakeup_src_setting(1);
++	kpd_print("kpd suspend: keypad kept enabled for volume wake!! (%d)\n", kpd_suspend);
+ #endif
+ 	kpd_print("suspend!! (%d)\n", kpd_suspend);
+ 	return 0;
