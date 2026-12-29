@@ -344,7 +344,8 @@ on post-fs-data
 
     # FM Radio device node
     mknod /dev/fm     c 193 0;
-    chmod 0660 /dev/fm
+    # FMRadio is platform-signed (uid system); 0660 media:media denied it
+    chmod 0666 /dev/fm
     chown media media /dev/fm
 
     # device apc settings

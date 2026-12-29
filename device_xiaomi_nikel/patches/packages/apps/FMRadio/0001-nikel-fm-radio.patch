@@ -1,0 +1,149 @@
+diff -ruN a/src/com/android/fmradio/FmNative.java b/src/com/android/fmradio/FmNative.java
+--- a/src/com/android/fmradio/FmNative.java	2026-12-29 23:23:16.236069412 +0700
++++ b/src/com/android/fmradio/FmNative.java	2026-12-29 23:23:16.237764254 +0700
+@@ -151,4 +151,18 @@
+      * @return (0, success; 1 failed; 2 not support)
+      */
+     static native int switchAntenna(int antenna);
++
++    // The MTK libfmjni registers a larger native table than the AOSP app
++    // declares and RegisterNatives fails unless every entry matches. The
++    // extra entries differ between the in-tree jni/fr build and the
++    // M-era MIUI blob; this superset covers both. None of these are
++    // called by the app's own code - they exist for registration.
++    static native int readRssi();
++    static native boolean stereoMono();
++    static native boolean setStereoMono(boolean a0);
++    static native short readCapArray();
++    static native short readRdsBler();
++    static native short[] emcmd(short[] a0);
++    static native boolean emsetth(int a0, int a1);
++    static native int[] getHardwareVersion();
+ }
+diff -ruN a/src/com/android/fmradio/FmService.java b/src/com/android/fmradio/FmService.java
+--- a/src/com/android/fmradio/FmService.java	2026-12-29 23:23:16.236207093 +0700
++++ b/src/com/android/fmradio/FmService.java	2026-12-29 23:23:16.237863272 +0700
+@@ -83,6 +83,15 @@
+ 
+     // HandlerThread Keys
+     private static final String FM_FREQUENCY = "frequency";
++    // The MT6631 libfmjni keeps its band in 10 kHz units (8750-10800) while
++    // this app passes MHz at the Java boundary. powerUp/tune expect the
++    // app's 100 kHz station units (the JNI multiplies by 10 again), so
++    // scale those arguments here; seek() already speaks raw MHz (x100
++    // internally) and autoScan()/activeAf() already return station units
++    // (fmr_core divides by 10), so those need no scaling. The contract is
++    // identical in the in-tree jni/fmr library and the M-era MIUI blob used
++    // for interim validation.
++    private static final float FREQ_SCALE = 10.0f;
+     private static final String OPTION = "option";
+     private static final String RECODING_FILE_NAME = "name";
+ 
+@@ -636,7 +645,7 @@
+             openDevice();
+         }
+ 
+-        if (!FmNative.powerUp(frequency)) {
++        if (!FmNative.powerUp(frequency * FREQ_SCALE)) {
+             mPowerStatus = POWER_DOWN;
+             return false;
+         }
+@@ -760,7 +769,7 @@
+     private boolean tuneStation(float frequency) {
+         if (mPowerStatus == POWER_UP) {
+             setRds(false);
+-            boolean bRet = FmNative.tune(frequency);
++            boolean bRet = FmNative.tune(frequency * FREQ_SCALE);
+             if (bRet) {
+                 setRds(true);
+                 mCurrentStation = FmUtils.computeStation(frequency);
+@@ -1318,7 +1327,7 @@
+     // Thread 1: onCreate() or startRender()
+     // Thread 2: onAudioPatchListUpdate() or startRender()
+     private synchronized void initAudioRecordSink() {
+-        mAudioRecord = new AudioRecord(MediaRecorder.AudioSource.RADIO_TUNER,
++        mAudioRecord = new AudioRecord(1998 /* MediaRecorder.AudioSource.RADIO_TUNER */,
+                 SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, RECORD_BUF_SIZE);
+         mAudioTrack = new AudioTrack(AudioManager.STREAM_MUSIC,
+                 SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, RECORD_BUF_SIZE, AudioTrack.MODE_STREAM);
+@@ -2742,7 +2751,7 @@
+         float seekStation = FmNative.seek(frequency, false);
+         int station = FmUtils.computeStation(seekStation);
+         if (FmUtils.isValidStation(station)) {
+-            isSeekTune = FmNative.tune(seekStation);
++            isSeekTune = FmNative.tune(seekStation * FREQ_SCALE);
+             if (isSeekTune) {
+                 playFrequency(seekStation);
+             }
+diff -ruN a/src/com/android/fmradio/FmUtils.java b/src/com/android/fmradio/FmUtils.java
+--- a/src/com/android/fmradio/FmUtils.java	2026-12-29 23:23:16.236038493 +0700
++++ b/src/com/android/fmradio/FmUtils.java	2026-12-29 23:23:16.237731492 +0700
+@@ -159,9 +159,7 @@
+      * @return The default storage state
+      */
+     public static String getDefaultStorageState(Context context) {
+-        ensureStorageManager(context);
+-        String state = sStorageManager.getVolumeState(getDefaultStoragePath());
+-        return state;
++        return android.os.Environment.getExternalStorageState();
+     }
+ 
+     private static void ensureStorageManager(Context context) {
+@@ -178,9 +176,7 @@
+      * @return The FM play list path
+      */
+     public static String getPlaylistPath(Context context) {
+-        ensureStorageManager(context);
+-        String[] externalStoragePaths = sStorageManager.getVolumePaths();
+-        String path = externalStoragePaths[0] + "/Playlists/";
++        String path = android.os.Environment.getExternalStorageDirectory() + "/Playlists/";
+         return path;
+     }
+ 
+diff -ruN a/src/com/android/fmradio/views/FmScroller.java b/src/com/android/fmradio/views/FmScroller.java
+--- a/src/com/android/fmradio/views/FmScroller.java	2026-12-29 23:23:16.235867489 +0700
++++ b/src/com/android/fmradio/views/FmScroller.java	2026-12-29 23:23:16.237539899 +0700
+@@ -29,13 +29,11 @@
+ import android.graphics.Color;
+ import android.graphics.Paint;
+ import android.graphics.Typeface;
+-import android.hardware.display.DisplayManagerGlobal;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.util.AttributeSet;
+ import android.util.DisplayMetrics;
+ import android.view.Display;
+-import android.view.DisplayInfo;
+ import android.view.LayoutInflater;
+ import android.view.Menu;
+ import android.view.MenuItem;
+@@ -717,9 +715,8 @@
+         }
+ 
+         private float getRefreshRate() {
+-            DisplayInfo di = DisplayManagerGlobal.getInstance().getDisplayInfo(
+-                    Display.DEFAULT_DISPLAY);
+-            return di.getMode().getRefreshRate();
++            // nikel panel is 60 Hz; original code used hidden DisplayManagerGlobal.
++            return 60.0f;
+         }
+ 
+         public long getFrameIntervalMs() {
+@@ -1128,8 +1125,15 @@
+             Resources res = mContext.getResources();
+             mFirstTargetHeight = res.getDimensionPixelSize(R.dimen.fm_main_header_big);
+             mSecondTargetHeight = res.getDimensionPixelSize(R.dimen.fm_main_header_small);
+-            mStatusBarHeight = res
+-                    .getDimensionPixelSize(com.android.internal.R.dimen.status_bar_height);
++            int sbhId = 0;
++            try {
++                sbhId = Class.forName("com.android.internal.R$dimen")
++                        .getField("status_bar_height").getInt(null);
++            } catch (Exception e) {
++                sbhId = 0;
++            }
++            mStatusBarHeight = (sbhId != 0) ? res.getDimensionPixelSize(sbhId)
++                    : (int) (24 * res.getDisplayMetrics().density);
+             mFullHeight = mDisplayMetrics.heightPixels - mStatusBarHeight;
+ 
+             mFrequencyText = (TextView) findViewById(R.id.station_value);

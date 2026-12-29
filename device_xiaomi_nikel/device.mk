@@ -91,7 +91,12 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     audio.a2dp.default
 
-# Later: FM radio app (MTK FMRadio needs libfmjni, not in Lineage 15.1)
+# FM radio: the in-tree packages/apps/FMRadio app (sprout origin) ships its
+# own MTK libfmjni source in jni/fmr, so enabling it is one line. The app
+# fixes live in patches/packages/apps/FMRadio; /dev/fm is chmod'ed 0666 in
+# init.mt6797.rc because the platform-signed app runs as uid system
+# (see BUGFIXES section 36).
+PRODUCT_PACKAGES += FMRadio
 
 # Properties
 PRODUCT_PROPERTY_OVERRIDES += \
