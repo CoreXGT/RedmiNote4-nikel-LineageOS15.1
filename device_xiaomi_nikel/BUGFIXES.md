@@ -1393,3 +1393,62 @@ in-tree source, so the same patch set applies. The ROM build compiles
 `extract` step does this), `device.mk` adds `PRODUCT_PACKAGES +=
 FMRadio`, `init.mt6797.rc` chmods `/dev/fm` 0666. The first ROM build
 that includes them ships FM out of the box.
+
+## 37. The 20261229 ROM bootlooped at the MI logo: nikel's LK truncated androidboot.selinux=permissive off the kernel command line (2026-12-30)
+
+**Symptom:** the first build that carried FM radio (and IR, and
+opt_sim_count) hung at the MI logo and the phone heated up - init was
+alive and endlessly re-spawning services that could not start.
+
+**What the pstore console of the failed boot showed:** hundreds of
+`avc: denied { execute_no_trans } ... permissive=0` lines against every
+vendor binary (`cannot execve('/vendor/bin/...'): Permission denied`
+for audio, sensors, thermal, GPS, goodix fingerprint, ...), services
+"without a SELinux domain" being killed, surfaceflinger dying on a
+denied /proc/ged read, cameraserver segfaulting in a loop. The ROM had
+booted **enforcing** although this device tree is an empty-policy
+permissive bring-up.
+
+**Root cause:** nikel's Marshmallow LK keeps only ~100 characters of
+the boot image's kernel command line - a constraint this tree already
+knew and documented (that is why all other ro.boot.opt_* modem options
+live in init.nikel.rc). The opt_sim_count commit added +29 characters
+in front of androidboot.selinux=permissive and pushed the flag to byte
+~114, past the cut. init then saw no androidboot.selinux at all,
+defaulted to enforcing, and denied every unlabeled vendor binary.
+
+**Proof (A/B on the flashed device):** shortening the boot image cmdline
+to the previously proven shape (bootopt, opt_lte_support,
+androidboot.selinux=permissive, buildvariant - ~106 chars, same kernel,
+same ramdisk, same system) booted permissive immediately; the full
+139-character cmdline bootlooped. The sepolicy and init binaries inside
+both boot images are byte-identical.
+
+**Fix:** androidboot.selinux=permissive is now the first argument after
+bootopt (always inside the budget), and androidboot.opt_sim_count moved
+out of the command line into init.nikel.rc
+(`setprop ro.boot.opt_sim_count 2`) next to the other ro.boot.opt_*
+modem options.
+
+**Rule for future changes:** every new kernel command line argument
+must be checked against the ~100 character LK budget - anything past
+it is silently dropped. Test long command lines with
+`fastboot boot <image>` before flashing.
+
+## 38. /dev/fm was 0660 again on the built ROM: ueventd's vendor rule overrules init's chmod (2026-12-30)
+
+**Symptom:** the ROM's init.mt6797.rc does `chmod 0666 /dev/fm`
+(section 36), but the freshly flashed system still showed
+`crw-rw---- media media` - FMRadio (uid system) could not open the
+node.
+
+**Root cause:** the /dev/fm mode is also defined in the ueventd device
+table - root/ueventd.mt6797.rc, which is not ours: the build copies it
+from SHIFT's vendor image
+(vendor/xiaomi/nikel/proprietary/vendor/ueventd.rc) with the rule
+`/dev/fm 0660 media media`. ueventd applies its table on coldboot and
+on every later uevent, so it overrules init's chmod.
+
+**Fix:** extract-files.sh now rewrites that one rule to 0666 at extract
+time (the same fix-up pattern as the camera blob patches), and fails
+the extraction loudly if the vendor file's shape changes unexpectedly.

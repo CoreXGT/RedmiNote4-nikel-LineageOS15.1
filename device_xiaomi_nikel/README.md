@@ -166,6 +166,19 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   misses some weak stations — tune manually and favorite. See BUGFIXES
   section 36.
 
+## Status (V25)
+- The 20261229 ROM bootlooped at the MI logo: nikel's LK keeps only ~100
+  characters of the kernel command line, and the new opt_sim_count arg
+  pushed androidboot.selinux=permissive past the cut, so the ROM booted
+  enforcing and denied every unlabeled vendor binary. Proven with an
+  A/B boot-image test on the phone; permissive is now the first
+  argument and sim_count moved to init.nikel.rc (BUGFIXES 37). Also
+  fixed: /dev/fm was chmod'ed 0666 by init but ueventd's vendor rule
+  set it back to 0660 - that rule is patched at extract time now
+  (BUGFIXES 38). The ROM kernel is the GT915L-enabled 20261228 Image
+  (the one the maintainer's phone has been running). Needs a ROM
+  rebuild to ship.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project
