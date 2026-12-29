@@ -730,3 +730,32 @@ on property:persist.mediatek.fg.force25c=1
 on property:persist.mediatek.fg.log.enable=1
     write /sys/devices/platform/battery_meter/FG_daemon_log_level 7
     write /proc/sys/kernel/printk 8
+
+# nikel: recover the second SIM after airplane mode (2026-12-29).
+#
+# The stock MIUI mtkrild + ril-proxy cannot complete their flight-mode-exit
+# bring-up on Lineage's AOSP telephony: after any airplane-mode cycle the
+# second radio's protocol stack never re-registers. The modem keeps asking
+# for an attach-APN reset about every 110 ms (RIL_UNSOL_RESET_ATTACH_APN,
+# which the proxy cannot even forward - mRadioIndicationMtk is NULL on
+# AOSP), rild's DynamicSBP engine spins forever on "retry to query
+# MCC/MNC", and SIM 2 stays out of service until the next reboot. Stock
+# MIUI survives because the MediaTek telephony framework answers those
+# handshakes; Lineage has no counterpart. A cold start of the RIL stack
+# never hits the broken path, so whenever the modem reports leaving
+# airplane mode, restart the proxy and rild in boot order. Restarting
+# BOTH is required: restarting rild alone leaves the warm proxy
+# suppressing the radio-state update for slot 0 ("STATUS_KEY_REQUEST_
+# RADIO_POWER = false not update to RILJ") and SIM 1 goes dark instead.
+# Live-validated on 2026-12-29: both SIMs re-register within ~1 minute.
+# Full investigation in device_xiaomi_nikel/BUGFIXES.md section 34.
+
+on property:persist.radio.airplane_mode_on=1
+    setprop nikel.apm.ril_restart_armed 1
+
+on property:persist.radio.airplane_mode_on=0 && property:nikel.apm.ril_restart_armed=1
+    setprop nikel.apm.ril_restart_armed 0
+    stop ril-proxy
+    stop ril-daemon-mtk
+    start ril-proxy
+    start ril-daemon-mtk

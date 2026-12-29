@@ -1099,3 +1099,132 @@ later OFF, end to end; the `Error transmitting: -1` log is gone; no
 tombstones since. The interim freestanding `.so` (same encoding and
 ABI, raw syscalls) was validated live the same day and remains on the
 maintainer's phone until the next ROM build ships the source version.
+
+## 34. SIM 2 loses signal after every airplane-mode cycle (2026-12-29)
+
+**Symptom:** after turning airplane mode on and then off, SIM 2 never
+regains signal — it stays "out of service" with an empty operator name
+and radio technology "Unknown" until the phone is rebooted. SIM 1 always
+recovers within seconds. Only a reboot restores SIM 2. Stock MIUI does
+not show this on the same hardware, modem firmware and RIL binaries.
+
+**The radio stack on this ROM:** app → AOSP telephony
+(`com.android.phone`/RILJ) → `ril-proxy` (RFX, the MediaTek
+proxy that RILJ's sockets connect to) → `mtkrild` (the legacy
+MediaTek daemon) → RILMUXD → ccci → modem. All three native
+pieces are the stock MIUI vendor blobs.
+
+**What actually happens (live capture, 2026-12-29, kernel #55 ROM
+20261206):** the airplane-mode cycle is driven by `setRadioPower`
+for both phones, and mtkrild actively maintains
+`persist.radio.airplane_mode_on` (verified: it flips 0→1→0 with the
+toggle — it is not a leftover from another ROM). On exit:
+
+- radio state reaches `RADIO_ON` for both slots and SIM 2 is
+  re-detected perfectly (`GET_SIM_STATUS`: CARDSTATE_PRESENT, USIM,
+  APPSTATE_READY) — the card is fine;
+- SIM 1's stack re-registers in ~4.5 s (`REG_HOME` on GSM) and
+  the framework's registration polls are answered;
+- SIM 2's stack never registers: the modem only reports
+  `NOT_REG_MT_SEARCHING_OP` once at the radio-on instant, then goes
+  silent — no registration-progress URCs ever arrive for slot 1
+  (SIM 1 gets its burst; the framework stops polling SIM 2 because
+  there is nothing to poll);
+- from the first second after radio-on, rild re-posts
+  `RIL_UNSOL_RESET_ATTACH_APN` (the modem asking the AP to
+  reset/re-supply the attach APN) roughly every 110 ms —
+  2,866 of them in five minutes, i.e. a permanent attach-reset storm.
+  The proxy cannot forward this URC: `radioService[1]->
+  mRadioIndicationMtk == NULL` (AOSP registers no MediaTek HIDL
+  indication), so the framework never learns the modem is stuck;
+- rild's **DynamicSBP** engine additionally spins:
+  `DynamicSBP-detectSBPId-1: start!! → SIM is ready, start to query
+  IMSI → rerty [sic] to query MCC/MNC → executeDynamicSBP-1: Retry it
+  later...` every ~100 ms forever. It waits for MCC/MNC (i.e. a
+  registered network) to re-decide the SIM-based protocol profile,
+  but the stack it should configure cannot register — a deadlock.
+
+**Root cause:** the stock MediaTek RIL's flight-mode-exit bring-up for
+the second radio is a handshake with the MediaTek telephony framework
+(MAL/Rfx world on MIUI). Lineage's AOSP telephony has no counterpart
+for those MediaTek-extension messages, so the second radio's stack
+comes up without a valid configuration, attach resets forever and
+never registers. A cold start of the RIL stack never touches this
+path — which is why every reboot is fine.
+
+**Hypotheses tested live and rejected** (one variable at a time, each
+with a fresh APM cycle and full radio-log capture):
+
+- `persist.radio.apm_sim_not_pwdn=1` (present in the stock MIUI
+  build.prop, missing from ours): no fix. It does change rild's
+  behaviour (the DSBP loop starts ~8 s after radio-on instead of
+  ~176 s), confirming the SIM itself was never the problem — the
+  deadlock waits for *registration*, not for the card;
+- `persist.radio.mtk_dsbp_support=0`: DynamicSBP stops logging
+  entirely, but the attach-reset storm and the dead SIM 2 remain.
+  The DSBP loop is a symptom, not the cause;
+- `ril.flightmode.poweroffMD=0` (APM via modem function-off instead
+  of a full modem power cycle): dmesg confirms the modem is no longer
+  power-cycled at the toggle (`clk_buf_set_by_flightmode` transitions
+  only, no ccci power ioctls) — and SIM 2 still dies the same way.
+  BOTH APM exit paths are broken; the bug is not in the
+  modem-reboot recovery specifically;
+- the attach-APN/data theory: enabling mobile data mid-storm produced
+  **zero** `SET_INITIAL_ATTACH_APN` requests from the framework (AOSP
+  DcTracker sends none without an active data call), and a clean boot
+  registers SIM 2 on LTE with data off anyway — the modem does not
+  need the framework's IAPN. Not the mechanism.
+
+**The decisive positive experiments (same day, live):**
+
+1. restarting `mtkrild` alone recovers SIM 2 (it re-initialises both
+   radios like at boot, DynamicSBP never even runs) — but leaves SIM 1
+   dead instead: the warm proxy suppresses the radio-state update for
+   slot 0 (`RpRadioCtrl: radio State: 0 -> 10, STATUS_KEY_REQUEST_
+   RADIO_POWER = false not update to RILJ`), so the framework never
+   re-polls SIM 1. Restarting rild alone just moves the outage;
+2. restarting `ril-proxy` AND `ril-daemon-mtk` (proxy first — boot
+   order) recovers **both** SIMs within ~60 s, from the broken state,
+   without rebooting Android. Repeated, always clean.
+
+**Fix (userspace init only, no kernel change):** `init.mt6797.rc` now
+restarts both services exactly once whenever the modem reports leaving
+airplane mode:
+
+```
+on property:persist.radio.airplane_mode_on=1
+    setprop nikel.apm.ril_restart_armed 1
+
+on property:persist.radio.airplane_mode_on=0 && property:nikel.apm.ril_restart_armed=1
+    setprop nikel.apm.ril_restart_armed 0
+    stop ril-proxy
+    stop ril-daemon-mtk
+    start ril-proxy
+    start ril-daemon-mtk
+```
+
+The arming flag avoids a false restart at every normal boot: the
+second trigger only fires after a real 1→0 transition (init evaluates
+property triggers on set events; at boot `nikel.apm.ril_restart_armed`
+is unset, so a boot with airplane mode off never fires it, while a boot
+*into* airplane mode arms it and the first exit recovers normally).
+
+**Test image:** `nikel-boot-apm-test.img` (kernel #55 + this init
+trigger; byte-identical otherwise to the running boot) was built and
+flashed by the maintainer on 2026-12-29. The mechanism was validated
+live beforehand by restarting the two services manually from the
+broken state (both SIMs re-registered within ~1 minute, every time).
+
+**Also documented for the record:** a full prop diff against the
+device's own stock MIUI (`nikel_build/stock-3x64/system/build.prop`,
+MIUI V10.2.2.0) showed 12 stock radio props missing from our
+system.prop (gemini block, `ril.current.share_modem=2`,
+`ro.mtk_external_sim_support=1`, `ro.mtk_sim_hot_swap_common_slot=1`,
+`ro.gemini.smart_sim_switch=false`, `persist.radio.apm_sim_not_pwdn=1`,
+etc.) plus two non-stock extras we carry
+(`ro.mtk_ril_mode=c6m_3rild` from the 14.1 C2K era,
+`persist.radio.mtk_ps3_rat`). The four APM-relevant ones were tested
+individually (see above) and none is the cause; the rest are left
+untouched deliberately — they are init-time constants and cannot
+explain "boot works, APM exit breaks". `ro.mtk_srlte_support=1`
+(stock but verified on 14.1 to hang MD1 boot at stage S2) stays out.

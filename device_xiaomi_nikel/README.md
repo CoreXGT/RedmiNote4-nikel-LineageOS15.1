@@ -117,6 +117,29 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   IR use into a system_server abort — reboot instead. See BUGFIXES
   section 33.
 
+## Status (V22)
+- Airplane mode no longer kills SIM 2. The stock MIUI mtkrild +
+  ril-proxy cannot complete their flight-mode-exit bring-up on AOSP
+  telephony: after any airplane-mode cycle the second radio's protocol
+  stack never re-registers — the modem keeps requesting an attach-APN
+  reset roughly every 110 ms (a URC the proxy cannot even forward on
+  AOSP: mRadioIndicationMtk is NULL), and rild's DynamicSBP engine
+  spins forever on "retry to query MCC/MNC". Stock MIUI survives
+  because the MediaTek telephony framework answers those handshakes;
+  Lineage has no counterpart, so SIM 2 stayed out of service until the
+  next reboot. A cold start of the RIL stack never hits the broken
+  path, so init.mt6797.rc now restarts ril-proxy and ril-daemon-mtk
+  (in that order) exactly once when the modem reports leaving airplane
+  mode (persist.radio.airplane_mode_on going 1 -> 0, actively
+  maintained by mtkrild). Both SIMs re-register within about a minute.
+  Restarting BOTH services is required: restarting rild alone leaves
+  the warm proxy suppressing the radio-state update for SIM 1
+  ("STATUS_KEY_REQUEST_RADIO_POWER = false not update to RILJ") and
+  SIM 1 goes dark instead. See BUGFIXES section 34 for the full
+  investigation, including every hypothesis tested live and rejected
+  (apm_sim_not_pwdn, mtk_dsbp_support, flightmode.poweroffMD, and the
+  attach-APN/data path).
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project
