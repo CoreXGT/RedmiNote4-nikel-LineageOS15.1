@@ -14,6 +14,9 @@ on early-init
     setprop ro.boot.opt_c2k_support 0
     setprop ro.boot.opt_irat_support 0
     setprop ro.boot.opt_c2k_lte_mode 0
+    # Real SIM slot count (issue #4 hygiene). Normally an androidboot.* arg,
+    # but nikel's LK command line budget has no room for it (BUGFIXES 37).
+    setprop ro.boot.opt_sim_count 2
 
 
 on post-fs

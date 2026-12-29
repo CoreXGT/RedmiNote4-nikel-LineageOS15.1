@@ -45,25 +45,28 @@ BOARD_MKBOOTIMG_ARGS := \
     --tags_offset $(BOARD_KERNEL_TAGS_OFFSET)
 
 BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2
+# Bring-up: SELinux permissive (the vendor services have no nikel policy
+# yet). Must stay the FIRST argument after bootopt: nikel's LK keeps only
+# ~100 characters of the command line, and when androidboot.opt_sim_count
+# pushed this flag past the cut (20261229 build) the ROM bootlooped at the
+# MI logo - init then defaulted to enforcing and denied every unlabeled
+# vendor binary (BUGFIXES section 37).
+BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
 # LTE: the MTK RIL gates LTE on the ro.boot.opt_lte_support property
 # (librilutilsmtk isLteSupport() == atoi(property_get("ro.boot.opt_lte_support"))).
 # nikel's LK does not set it, so isLteSupport() returns 0 and the RIL only ever
 # sends AT+ERAT=2,0 (2G-only) -> the modem is stuck on GSM/EDGE. Passing
 # androidboot.opt_lte_support=1 here makes isLteSupport() return 1. It must stay
 # an androidboot.* arg (the LK only forwards those) and within the LK's ~100
-# character command line budget, so it is placed first. androidboot.hardware is
+# character command line budget. androidboot.hardware is
 # intentionally not repeated here: the LK already appends it.
 BOARD_KERNEL_CMDLINE += androidboot.opt_lte_support=1
 
-# MTK RIL getMdMaxSimCount()/getSimCount() reads ro.boot.opt_sim_count,
-# which the LK only forwards as an androidboot.* arg. Forward the real slot
-# count (issue #4 investigation, hygiene; still fits the LK's ~100 char
-# cmdline budget alongside the two args above).
-BOARD_KERNEL_CMDLINE += androidboot.opt_sim_count=2
-# Bring-up: SELinux permissive (the vendor services have no nikel policy yet)
-BOARD_KERNEL_CMDLINE += androidboot.selinux=permissive
-# Note: nikel's LK keeps only ~100 characters of this command line, so the
-# modem options SHIFT's radio daemons need are set in init.nikel.rc instead.
+# MTK RIL getMdMaxSimCount()/getSimCount() reads ro.boot.opt_sim_count, but
+# the LK's ~100 character command line budget has no room for a third
+# androidboot.* argument (see above), so the real slot count (issue #4
+# investigation, hygiene) is set in init.nikel.rc together with the other
+# ro.boot.opt_* modem options.
 
 # Partitions (bytes) - measured on nikel: /proc/partitions, 16 GB unit.
 # userdata differs on 32/64 GB units; it is only used for userdata.img, which
