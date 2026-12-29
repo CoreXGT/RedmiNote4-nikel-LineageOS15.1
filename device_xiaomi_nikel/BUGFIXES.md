@@ -1210,10 +1210,16 @@ is unset, so a boot with airplane mode off never fires it, while a boot
 *into* airplane mode arms it and the first exit recovers normally).
 
 **Test image:** `nikel-boot-apm-test.img` (kernel #55 + this init
-trigger; byte-identical otherwise to the running boot) was built and
-flashed by the maintainer on 2026-12-29. The mechanism was validated
-live beforehand by restarting the two services manually from the
-broken state (both SIMs re-registered within ~1 minute, every time).
+trigger; byte-identical otherwise to the running boot) was flashed by
+the maintainer on 2026-12-29 and **validated end to end**: after an
+airplane-mode on/off cycle both SIMs re-registered automatically
+within about a minute, without rebooting Android. The mechanism had
+also been validated beforehand by restarting the two services
+manually from the broken state (both SIMs re-registered within ~1
+minute, every time). The trigger ships with the ROM from the next
+build; until then the same recovery can always be triggered by hand:
+`stop ril-proxy; stop ril-daemon-mtk; start ril-proxy; start
+ril-daemon-mtk`.
 
 **Also documented for the record:** a full prop diff against the
 device's own stock MIUI (`nikel_build/stock-3x64/system/build.prop`,
