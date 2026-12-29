@@ -153,6 +153,19 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   AOSP wifi-display stack works as-is. Real smart-TV test pending.
   See BUGFIXES section 35.
 
+## Status (V24)
+- FM radio works end-to-end: the in-tree packages/apps/FMRadio app now
+  builds (it ships its own libfmjni source in jni/fmr — the old "Later"
+  note in device.mk was wrong) with the app patches in
+  patches/packages/apps/FMRadio (frequency unit contract, RegisterNatives
+  extras, hidden-API fallout) and /dev/fm chmod 0666 in init.mt6797.rc.
+  Verified on the maintainer's unit through a platform-signed interim
+  build (nikel-fmradio-interim.apk): power up, tune, auto-scan (16
+  stations), seek, earphone audio, speaker toggle, favorites. Untested:
+  RDS text display, FM recording, BT speaker path. The scan threshold
+  misses some weak stations — tune manually and favorite. See BUGFIXES
+  section 36.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project

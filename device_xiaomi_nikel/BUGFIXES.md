@@ -1300,3 +1300,96 @@ state-machine race is out of scope.
 
 **Remaining:** a real smart TV / dongle test is still pending; the
 row is marked ✅ with that caveat in the README table.
+
+## 36. FM radio: the in-tree FMRadio app brought up on the MT6631 (2026-12-29)
+
+**Status before:** no FM app in the build. device.mk carried a "Later"
+note claiming "MTK FMRadio needs libfmjni, not in Lineage 15.1" — that
+assessment was wrong: `packages/apps/FMRadio` (the AOSP sprout app)
+ships its own MTK library source under `jni/fmr`, whose Android.mk
+builds `libfmjni` from `fmr_core.cpp`, `fmr_err.cpp`, `libfm_jni.cpp`
+and `common.cpp`.
+
+**The hardware chain was already in place:**
+
+- kernel: `CONFIG_MTK_FMRADIO=y`, `CONFIG_MTK_FM_CHIP="MT6631_FM"`; the
+  WCN chip identifies itself ("detect 6631 chip", WCN CHIP ID 0x6797);
+- firmware already in `/vendor/firmware`: `mt6631_fm_v1_patch.bin`,
+  `mt6631_fm_v1_coeff.bin`, `fm_cust.cfg` (band 87.5–108 MHz);
+- device node: `init.mt6797.rc` does `mknod /dev/fm c 193 0`, but with
+  mode `0660 media:media`, which locked the app out (see below).
+
+**Root causes found and fixed:**
+
+1. **RegisterNatives table mismatch.** MTK `libfmjni` registers more
+   natives than the AOSP app declares; `JNI_OnLoad` fails unless the
+   Java class declares every entry. Added the 8 registration-only
+   declarations to `FmNative.java` (`readRssi`, `stereoMono`,
+   `setStereoMono`, `readCapArray`, `readRdsBler`, `emcmd`, `emsetth`,
+   `getHardwareVersion`). The M-era MIUI blob registers all 24 entries,
+   the in-tree table registers 16 — the superset declaration covers
+   both harmlessly (unregistered natives are never called).
+2. **Frequency unit contract.** `libfmjni`'s band lives in 10 kHz units
+   (8750–10800) while the app passes MHz at its Java boundary. Measured
+   on device: `powerUp`/`tune` expect the app's 100 kHz station units
+   (the JNI multiplies by 10 again), so those arguments are scaled ×10
+   (`FREQ_SCALE`); `seek()` speaks raw MHz (×100 internally) and
+   `autoScan()`/`activeAf()` already return station units —
+   `fmr_core.cpp` does `SortData[i].ch /= 10` before filling the scan
+   table (the debug log prints the pre-division 10 kHz values, e.g.
+   8760 → 876). The contract is identical in the in-tree `jni/fr`
+   library and the MIUI V10.2.x blob used for interim validation.
+3. **`/dev/fm` permissions.** The app is platform-signed with
+   `sharedUserId="android.uid.system"` (uid 1000), so `0660
+   media:media` meant EACCES on open. `init.mt6797.rc` now chmods the
+   node `0666` (still owned by media).
+4. **Hidden-API fallout in O** (app patches): `com.android.internal.R.
+   dimen.status_bar_height` in FmScroller → reflection with a 24 dp
+   fallback; FmUtils' hidden `StorageManager` calls → public
+   `Environment` APIs; `MediaRecorder.AudioSource.RADIO_TUNER` →
+   literal 1998. **Do not "fix" `setForceUse`** — the original
+   `AudioSystem.setForceUse(FOR_PROPRIETARY = 1 = FOR_MEDIA,
+   FORCE_SPEAKER)` speaker toggle works on 8.1: the audio policy
+   honors it (proven with dumpsys — the primary mix re-patches to
+   `AUDIO_DEVICE_OUT_SPEAKER` and FM follows, because FM audio on
+   nikel is the app's software render loop: AudioRecord source 1998
+   `AUDIO_DEVICE_IN_FM_TUNER` → AudioTrack on STREAM_MUSIC;
+   `config_useSoftwareRenderingForAudio` is true on this device).
+5. **CardView — interim-build artifact only.** The ROM build merges
+   `android-support-v7-cardview` via the app's Android.mk, so
+   favorite cards work out of the box. A manual aapt/javac/dx pipeline
+   must merge the cardview res (`--extra-packages`, `--auto-add-overlay`,
+   two `-S` dirs) and dex the prebuilt jar itself, otherwise
+   `FmScroller$FavoriteAdapter` crashes with `ClassNotFoundException`
+   (first `android.support.v7.widget.CardView`, then
+   `android.support.v7.cardview.R$styleable` if the res merge is
+   skipped) the first time a favorite is rendered. Not part of the
+   patch set; recorded for the interim build recipe.
+
+**Validation (2026-12-29, maintainer's unit):** power up + tune (89.3 MHz
+audible through the earphone — the cable is the antenna), auto-scan
+finds 16 stations, seek up/down, earphone↔speaker toggle both ways
+(earphone stays plugged as the antenna), favorites add/remove without
+crash. Interim vehicle: platform-signed /data APK
+(`nikel_build/nikel-fmradio-interim.apk`) running the MIUI V10.2.x
+`libfmjni.so` blob; its unit contract was measured and matches the
+in-tree source, so the same patch set applies. The ROM build compiles
+`jni/fmr` from source and needs no blob.
+
+**Open items:**
+
+- scan threshold: the sweep misses some weak stations that tune and
+  play fine (maintainer's 89.3/90.1/103.0/106.2 set). The vendor
+  `fm_cust.cfg` scan threshold (−296) is stricter than MIUI's
+  `/system/etc/fmr/mt6631_fm_cust.cfg` (−250); the MIUI file is not
+  shipped (licensing). Workaround: tune manually and favorite.
+- RDS PS/RT display and AF following (`activeAf`) never exercised
+  end-to-end.
+- FM recording (FmRecorder) and the BT-A2DP speaker path untested.
+
+**Integration recipe (all in this repo):** apply
+`patches/packages/apps/FMRadio/0001-nikel-fm-radio.patch` with
+`git apply` inside `packages/apps/FMRadio` (the build script's
+`extract` step does this), `device.mk` adds `PRODUCT_PACKAGES +=
+FMRadio`, `init.mt6797.rc` chmods `/dev/fm` 0666. The first ROM build
+that includes them ships FM out of the box.
