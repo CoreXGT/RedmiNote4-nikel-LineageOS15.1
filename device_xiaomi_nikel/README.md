@@ -140,6 +140,19 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (apm_sim_not_pwdn, mtk_dsbp_support, flightmode.poweroffMD, and the
   attach-APN/data path).
 
+## Status (V23)
+- Miracast verified working, nothing changed for it. Tested as the
+  source against a Windows 11 "Wireless Display" sink: discovery,
+  P2P (sink as group owner), WFD/RTSP session, H.264 720p30 with AAC
+  audio through the stock OMX.MTK.VIDEO.ENCODER.AVC blob, audio and
+  video confirmed on the sink. The 3.5-minute session ended only when
+  Windows tore it down on focus loss (Alt-Tab) — no spontaneous
+  drops from the phone; one early peer-reset at 36 s was recovered
+  by the framework retry. The `ro.mtk_wfd_support`/`wfd.*` props in
+  system.prop are MTK-framework-era values, inert on AOSP — the
+  AOSP wifi-display stack works as-is. Real smart-TV test pending.
+  See BUGFIXES section 35.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project

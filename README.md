@@ -50,7 +50,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | Call | ❌ | never work since 7.1 |
 | USSD | ✅ |  |
 | Hotspot | ⚠️ | 2.4 Ghz only, 5 Ghz not working yet |
-| Miracast/Cast| ❓ | untested |
+| Miracast/Cast | ✅ | verified end-to-end against the Windows 11 "Wireless Display" sink: discovery, P2P, WFD session, H.264 720p30 + AAC, audio & video confirmed ([BUGFIXES §35](device_xiaomi_nikel/BUGFIXES.md)); real-TV test pending |
 | FM/AM Radio | ❓ | untested |
 | SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS |
 

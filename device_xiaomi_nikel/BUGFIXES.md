@@ -1234,3 +1234,69 @@ individually (see above) and none is the cause; the rest are left
 untouched deliberately — they are init-time constants and cannot
 explain "boot works, APM exit breaks". `ro.mtk_srlte_support=1`
 (stock but verified on 14.1 to hang MD1 boot at stage S2) stays out.
+
+## 35. Miracast (Wi-Fi Display) verified against a Windows 11 sink (2026-12-29)
+
+**Status before:** the README listed Miracast/Cast as untested. Nothing
+on the ROM was changed for this — the section records the verification
+and the evidence, so the "untested" row can be justified.
+
+**Test rig:** nikel as the Miracast *source*, a Windows 11 laptop as
+the *sink* (Settings → System → Optional features → "Wireless
+Display", then the built-in **Connect** app). No Chromecast/Google
+Cast involved — the native AOSP Cast path was exercised:
+Settings → Connected devices → Cast.
+
+**What the logs show (system + main buffers, full session captured):**
+
+- discovery: the sink appears in the Cast menu scan as `5EG7602GPQUUL`
+  and AOSP's `WifiDisplayController` connects the P2P group with the
+  SINK as group owner (the phone gets 192.168.137.247, the Windows
+  ICS subnet; `groupOwnerIntent: 0`);
+- the AOSP `WifiDisplaySource` (frameworks/av, an RTSP *server*) then
+  listens on 192.168.137.247:7236, the sink connects as the RTSP
+  client, and the WFD session negotiates **1280 x 720 @ 30 fps,
+  H.264 (AVC Baseline, Level 4.1 per ACodec), AAC audio**, and no
+  content protection ("Sink does not support content protection" —
+  no HDCP);
+- the encoder is the stock MTK blob via the passthrough OMX service:
+  `makeComponentInstance(OMX.MTK.VIDEO.ENCODER.AVC)`,
+  `setupAVCEncoderParameters [profile: Baseline] [level: Level41]`,
+  `setupVideoEncoder succeeded` — no encode errors during the
+  sessions.
+
+**Result:** two sessions, both fully functional — the phone's screen
+mirrored on the laptop **with AAC audio playing from its speakers**
+(confirmed by the maintainer). The second session ran smooth for
+3.5 minutes and ended with the sink sending `PAUSE` then `TEARDOWN`
+(the maintainer Alt-Tabbed away — Windows' Connect app tears the
+session down when its window loses focus, which is expected Windows
+behaviour, not a phone fault). The first session was reset by the
+peer after ~36 s with some visible stutter (TCP RST, `Recv failed./
+Connection reset by peer`, no error anywhere on the phone side);
+the framework's retry logic reconnected cleanly. Most likely that
+was P2P/STA channel concurrency settling (the phone was associated
+to the home AP at the same time).
+
+**Upstream blemish noticed (not fixed, no functional impact):** in
+the retry churn right after a peer RST, AOSP logs
+`F/WifiDisplaySource: WifiDisplaySource.cpp:236 CHECK_EQ(mState,
+AWAITING_CLIENT_CONNECTION) failed: 7 vs. 1` — a fatal-level CHECK
+in the teardown race inside frameworks/av's wifi-display source. No
+tombstone followed and the media process kept running; the retry
+then completed. Left as-is: patching frameworks/av for a cosmetic
+state-machine race is out of scope.
+
+**Practical notes for anyone repeating the test:**
+
+- Windows 11 does not ship the receiver: install the "Wireless
+  Display" optional feature first, then open the Connect app and
+  keep it focused;
+- keep WiFi on; an AP connection is not required, and disconnecting
+  the AP helps if the first seconds stutter (channel concurrency);
+- the MTK-era props in system.prop (`ro.mtk_wfd_support=1`,
+  `wfd.dummy.enable=1`, `wfd.iframesize.level=0`) are inert on AOSP —
+  nothing needed to be changed for this to work.
+
+**Remaining:** a real smart TV / dongle test is still pending; the
+row is marked ✅ with that caveat in the README table.
