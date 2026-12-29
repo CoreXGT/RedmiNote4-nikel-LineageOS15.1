@@ -981,3 +981,121 @@ retries at boot on FT5346 units, after which touch initializes normally.
 - If a GT915L unit needs a config write after all (touch dead or
   coordinates wrong), the fallback is `GTP_DRIVER_SEND_CFG` with a
   config dumped from that unit's IC — not enabled by default.
+
+## 33. IR blaster dead on every app: the blob speaks bd54's protocol, our kernel speaks the released driver's (2026-12-29)
+
+**Symptom:** IR blaster does nothing on the 20261206 ROM — tested with
+`com.matanyamin.sassintvremotecontrol` (Daikin AC Remote) against a real
+Daikin AC. The same app, same phone, same AC works on MIUI and on the
+LineageOS 14.1 build. Every transmit looks healthy in the logs and the
+framework logs `ConsumerIrService: Error transmitting: -1` after each one.
+
+**The stack on 15.1:** app → `ConsumerIrService` (system_server, validates
+every slice > 0) → JNI `halTransmit` → `android.hardware.ir@1.0`
+(HIDL, Lineage's passthrough wrapper) → `ir@1.0-service` →
+`hw_get_module("consumerir")` → `vendor/lib64/hw/consumerir.mt6797.so`
+(MIUI blob) → `/dev/irtx` (kernel `mt_irtx`). The kernel side was
+verified present first and is fine: `CONFIG_MTK_IRTX_SUPPORT=y`, the
+`irtx@1101d000` node with `pinctrl-1 = irtx_gpio_led_set` (gpio135 mode
+5 = IRTX_OUT), `/dev/irtx` appears as `crw-rw---- system system`, and
+the driver narrates its full transmit sequence under dynamic debug.
+
+**Root cause 1 — the wire format. Our kernel's driver is NOT the driver
+the blob was built for.** The kernel contains the *released* MediaTek
+`drivers/misc/mediatek/irtx/mt6797/mt_irtx.c` — byte-identical apart
+from cosmetics between SHIFTPHONES' tree and Xiaomi's released nikel
+source (verified by diff). It does not parse its input at all: it DMAs
+the `write()` buffer to the PWM and streams it **raw, one bit per
+microsecond** (PWM memory mode `HDURATION = LDURATION = 25` at 26 MHz),
+and the IRTX hardware block passes that baseband to the LED. The
+`msleep(count * 8 / 1000)` in the driver is exactly "count×8 bits =
+µs" — the formula only makes sense for a 1 µs/bit stream. The carrier
+must therefore already be IN the bitstream.
+
+The stock **bd54** kernel (the 14.1 prebuilt) contains an UNRELEASED
+later version of the same driver with a duration parser on top (the
+`zly*` debug strings; see the 14.1 BUGFIXES §33 native-prober
+investigation: bd54 accepts duration-per-u32 and synthesises the
+carrier itself, and rejects bitmasks). MIUI's Oreo-era HAL blob sends
+exactly that: decompiling `consumerir.mt6797.so` shows
+`write(fd, pattern, pattern_len << 2)` — raw durations — plus a
+*hardcoded* `0` in its `transmit for 0 uS` log (which is why every
+transmit logged `0 uS` all day: no total is computed at all; the
+input pattern was healthy the whole time). Durations fed to the
+released driver are streamed as baseband garbage; the AC sees nothing.
+
+**How the correct format was found (and proven):** patterns were
+captured by enabling the blob's own debug
+(`setprop irtx.hal.log.enable 1` — it dumps the app's pattern[]),
+replayed with a freestanding AArch64 prober (raw syscalls, built with
+the kernel Linaro toolchain, the same technique as the 14.1
+investigation) directly to `/dev/irtx`, with the AC as the detector:
+
+- candidate A, marks as constant-on baseband (`1` bits for every µs of
+  each mark) → AC ignores it (constant light is not a carrier);
+- a second phone's camera confirmed the output path: all-0 → dark
+  (baseband non-inverted, bit 1 = LED on), all-1 → glow, 13-on/13-off
+  square → glow;
+- candidate R, **carrier synthesised in the baseband**: inside every
+  mark, alternate h bits on / h bits off with h = round(1e6/(2f))
+  (13/13 at 38 kHz → 38.46 kHz) → **AC responds** (power ON),
+  reproduced later with a single-candidate rerun (power OFF);
+- candidate S, one bit per carrier cycle (bd54's internal format:
+  ceil(d·f/1e6) one-bits per mark) → not the one (R answered first).
+
+The HAL now expands the pattern exactly like candidate R: element 0 is
+a mark, marks carry the square wave, spaces are zero bits, LSB-first
+one bit per µs. `msleep(count*8/1000)` then equals the true emission
+time (plus the fixed 100 ms), so nothing is truncated.
+
+**Root cause 2 — the return value.** The blob returns the byte count on
+a successful write. Lineage's `android.hardware.ir@1.0-impl` does
+`return mDevice->transmit(...) == 0;` — any non-zero is failure, hence
+`Error transmitting: -1` on every transmit. The HAL now returns 0 on
+success.
+
+**Root cause 3 — the struct ABI (this one bit twice).** The ROM's
+impl binary reads its function pointers at
+`close@0x70 / transmit@0x78 / get_num_carrier_freqs@0x80 /
+get_carrier_freqs@0x88` — the **Xiaomi** `consumerir_device_t` layout
+(10 extension pointers between `hw_device_t` and `close`, the standard
+`hw_device_t.close` at 0x18 left NULL, struct size 0xb8), not the
+upstream one at 0x20/0x28/0x30. Recovered from two directions: the
+blob's `open()` raw assembly stores and the impl's own call sites
+(Ghidra decompiler output on both). The first interim HAL built with
+the upstream layout passed registration (open only fills memory) and
+then died on `getCarrierFreqs` calling a NULL pointer — and every
+subsequent IR use **aborted system_server** through libhidl's
+`return_status::assertOk()` on the dead HIDL proxy. Two lessons are
+now encoded in the repo:
+
+- the device-tree `consumerir/` carries its own
+  `include/hardware/consumerir.h` with the Xiaomi layout, and its
+  `Android.mk` puts that directory FIRST on `LOCAL_C_INCLUDES` so it
+  wins over the tree's header;
+- **never replace `consumerir.mt6797.so` (or kill `ir@1.0-service`)
+  on a live system and let apps touch IR — reboot instead.**
+  `ConsumerIrService` caches its HIDL proxy from boot with no death
+  notification; a killed service turns the next transmit into a
+  system_server SIGABRT (framework restart), as tombstones 40–43
+  document.
+
+**Fix (userspace only — no kernel change at all; the overlay, defconfig
+and dts were already correct):**
+
+- new `consumerir/` module in the device tree, built from source as
+  `consumerir.mt6797` (32+64 bit) and added to `PRODUCT_PACKAGES` in
+  `device.mk`;
+- the two MIUI blobs removed from `proprietary-files-nikel.txt`;
+- no sepolicy additions: the ROM boots permissive and `/dev/irtx` is
+  already `system:system 0660` (the HAL service runs as `user system`);
+  policy gets written from denials later per the sepolicy README.
+
+**Verification (maintainer's unit, 2026-12-29, kernel #55):**
+`service call consumer_ir 3` returns all six carrier ranges through the
+full stack (that exact path crashed the first interim build);
+`transmit()` through the stock Daikin app turned a real Daikin AC ON and
+later OFF, end to end; the `Error transmitting: -1` log is gone; no
+tombstones since. The interim freestanding `.so` (same encoding and
+ABI, raw syscalls) was validated live the same day and remains on the
+maintainer's phone until the next ROM build ships the source version.

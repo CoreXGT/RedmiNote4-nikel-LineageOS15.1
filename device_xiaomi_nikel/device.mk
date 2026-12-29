@@ -108,10 +108,19 @@ PRODUCT_PROPERTY_OVERRIDES += \
 $(call inherit-product-if-exists, frameworks/native/build/phone-xhdpi-4096-dalvik-heap.mk)
 $(call inherit-product-if-exists, frameworks/native/build/phone-xxhdpi-4096-hwui-memory.mk)
 
-# Consumer IR (IR blaster, kernel mt_irtx -> /dev/irtx, HAL from stock MIUI)
+# Consumer IR (IR blaster): kernel mt_irtx driver -> /dev/irtx, which the
+# released driver streams as a raw 1 us/bit baseband. The HAL is BUILT
+# FROM SOURCE (consumerir/) since 2026-12-29: it synthesises the carrier
+# inside the marks of a baseband bitmask — the format this driver actually
+# emits — and matches the Xiaomi consumerir_device_t ABI the
+# android.hardware.ir@1.0-impl expects. The old MIUI blob sent raw
+# duration-u32s (the format of the never-released bd54 driver) and
+# produced garbage modulation: IR was dead on every app. See BUGFIXES.md
+# section 33.
 PRODUCT_PACKAGES += \
     android.hardware.ir@1.0-impl \
-    android.hardware.ir@1.0-service
+    android.hardware.ir@1.0-service \
+    consumerir.mt6797
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.consumerir.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.consumerir.xml

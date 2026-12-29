@@ -41,7 +41,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | 2G/3G-only SIM Card (pre-4G) | ❌ | Emergency only, see [issue #4](https://github.com/CoreXGT/RedmiNote4-nikel-LineageOS15.1/issues/4) |
 | IMEI | ✅ |  |
 | Compass (YAS537) | ✅ |  |
-| IR blaster | ❓ | untested |
+| IR blaster | ✅ | verified end-to-end against a Daikin AC (HAL built from source; [BUGFIXES §33](device_xiaomi_nikel/BUGFIXES.md)) |
 | capacitive-key light | ✅ |  |
 | Fingerprint | ⚠️ | ⚠️ **FPC1145** (partial) <br> ✅ **Goodix** (works) |
 | Camera (Front/Back) | ✅ |  |

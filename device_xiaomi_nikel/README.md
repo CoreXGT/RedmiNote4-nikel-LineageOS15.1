@@ -101,6 +101,22 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   whose dmesg shows both probes failing (0x38 and 0x5d) is an Atmel
   unit by elimination — report it and the driver gets ported.
 
+## Status (V21)
+- IR blaster works. The consumer IR HAL is now built from source
+  (consumerir/, `consumerir.mt6797` in device.mk) instead of the MIUI
+  blob: our kernel's released mt_irtx driver streams write() buffers
+  as a raw 1 us/bit baseband, so the HAL synthesises the carrier
+  inside the marks (h bits on / h bits off per mark microsecond,
+  h = round(1e6/(2f))); the blob sent raw duration-u32s, the format of
+  the never-released bd54 driver, and produced garbage. The HAL also
+  matches the Xiaomi consumerir_device_t ABI the ir@1.0-impl expects
+  and returns 0 on success. Verified end to end against a Daikin AC
+  (ON and OFF through the stock remote app). No kernel change.
+  Replacing the HAL on a live system is not safe: ConsumerIrService
+  caches its HIDL proxy, and a killed ir@1.0-service turns the next
+  IR use into a system_server abort — reboot instead. See BUGFIXES
+  section 33.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project
