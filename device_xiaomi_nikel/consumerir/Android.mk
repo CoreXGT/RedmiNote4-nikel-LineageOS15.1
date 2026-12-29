@@ -16,8 +16,8 @@ LOCAL_PATH := $(call my-dir)
 include $(CLEAR_VARS)
 
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/include \
-    $(TOPDIR)/hardware/libhardware_legacy/include \
-    $(TOPDIR)/hardware/libhardware/include
+    hardware/libhardware_legacy/include \
+    hardware/libhardware/include
 
 LOCAL_MODULE := consumerir.mt6797
 LOCAL_MODULE_RELATIVE_PATH := hw
