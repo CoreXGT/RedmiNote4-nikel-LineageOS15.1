@@ -445,6 +445,16 @@ CONFIG_INPUT_EVDEV=y
 # CONFIG_INPUT_MOUSE is not set
 CONFIG_INPUT_TOUCHSCREEN=y
 CONFIG_TOUCHSCREEN_MTK=y
+# nikel: some units ship a Goodix GT9xx touch IC instead of the FocalTech
+# FT5346 (reporter: boots to homescreen, no touch; the stock bd54 kernel
+# carries a GT9XX driver, our SHIFT-based one did not). The MTK tpd
+# framework probes both drivers, first success wins; the dts side is
+# already in place (touch@ EINT 85 / rst 68, gt_cap_touch@5d). All GTP_*
+# write/update knobs stay off: the driver never writes firmware or config
+# to the IC (same policy as the FT5346 port).
+CONFIG_TOUCHSCREEN_MTK_GT9XX_HOTKNOT_PHONE=y
+CONFIG_GT9XX_FIRMWARE="firmware_default"
+CONFIG_GT9XX_CONFIG="config_default"
 # CONFIG_TOUCHSCREEN_MTK_FOCALTECH_TS is not set
 # CONFIG_TOUCHSCREEN_SYNAPTICS_DSX is not set
 # CONFIG_TOUCHSCREEN_SYNAPTICS_DSX_I2C is not set

@@ -1,0 +1,361 @@
+diff --git a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/goodix_tool.c b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/goodix_tool.c
+index b262fc7a..49690eaf 100644
+--- a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/goodix_tool.c
++++ b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/goodix_tool.c
+@@ -441,14 +441,14 @@ static s32 goodix_tool_write(struct file *filp, const char __user *buff, unsigne
+ 		return cmd_head.data_len + CMD_HEAD_LENGTH;
+ 	} else if (7 == cmd_head.wr) {
+ 		/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-		disable_irq(touch_irq);
++		disable_irq(gtp_touch_irq);
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ 		gtp_esd_switch(i2c_client_tp_point, SWITCH_OFF);
+ #endif
+ 		return CMD_HEAD_LENGTH;
+ 	} else if (9 == cmd_head.wr) {
+ 		/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-		enable_irq(touch_irq);
++		enable_irq(gtp_touch_irq);
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ 		gtp_esd_switch(i2c_client_tp_point, SWITCH_ON);
+ #endif
+diff --git a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_driver.c b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_driver.c
+index de10fde5..d778690f 100644
+--- a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_driver.c
++++ b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_driver.c
+@@ -50,9 +50,9 @@ struct touch_virtual_key_map_t {
+ };
+ static struct touch_virtual_key_map_t maping[] = GTP_KEY_MAP_ARRAY;
+ 
+-unsigned int touch_irq = 0;
+-unsigned int tpd_rst_gpio_number = 0;
+-unsigned int tpd_int_gpio_number = 0;
++unsigned int gtp_touch_irq = 0;
++unsigned int gtp_tpd_rst_gpio_number = 0;
++unsigned int gtp_tpd_int_gpio_number = 0;
+ 
+ #if defined(CONFIG_GTP_SLIDE_WAKEUP)
+ enum DOZE_T {
+@@ -139,7 +139,12 @@ static const unsigned short *const forces[] = { force, NULL };
+ /* static struct i2c_board_info __initdata i2c_tpd = { I2C_BOARD_INFO("gt9xx", (0xBA >> 1))}; */
+ 
+ static const struct of_device_id gt9xx_dt_match[] = {
+-	{.compatible = "mediatek,cap_touch"},
++	/* nikel: bind the Goodix node, NOT the FocalTech one. The stock nikel
++	 * dts declares the touch candidates as cap_touch@38 (FocalTech, owned
++	 * by the ft5346 driver) and gt_cap_touch@5d (Goodix). Matching the
++	 * FocalTech node instead made this driver probe i2c 0x38 - on a Goodix
++	 * unit the IC sits at 0x5d and would never be reached. */
++	{.compatible = "mediatek,gt_cap_touch"},
+ 	{},
+ };
+ 
+@@ -169,17 +174,17 @@ static int of_get_gt9xx_platform_data(struct device *dev)
+ 			return -ENODEV;
+ 		}
+ 	}
+-	tpd_rst_gpio_number = of_get_named_gpio(dev->of_node, "rst-gpio", 0);
+-	tpd_int_gpio_number = of_get_named_gpio(dev->of_node, "int-gpio", 0);
++	gtp_tpd_rst_gpio_number = of_get_named_gpio(dev->of_node, "rst-gpio", 0);
++	gtp_tpd_int_gpio_number = of_get_named_gpio(dev->of_node, "int-gpio", 0);
+ 	/*ret = of_property_read_u32(dev->of_node, "rst-gpio", &num);
+ 	if (!ret)
+-		tpd_rst_gpio_number = num;
++		gtp_tpd_rst_gpio_number = num;
+ 	ret = of_property_read_u32(dev->of_node, "int-gpio", &num);
+ 	if (!ret)
+-		tpd_int_gpio_number = num;
++		gtp_tpd_int_gpio_number = num;
+ 	*/
+-	GTP_ERROR("g_vproc_en_gpio_number %d\n", tpd_rst_gpio_number);
+-	GTP_ERROR("g_vproc_vsel_gpio_number %d\n", tpd_int_gpio_number);
++	GTP_ERROR("g_vproc_en_gpio_number %d\n", gtp_tpd_rst_gpio_number);
++	GTP_ERROR("g_vproc_vsel_gpio_number %d\n", gtp_tpd_int_gpio_number);
+ 	return 0;
+ }
+ #endif
+@@ -1832,19 +1837,19 @@ static int tpd_irq_registration(void)
+ 
+ 	node = of_find_matching_node(node, touch_of_match);
+ 	if (node) {
+-		/*touch_irq = gpio_to_irq(tpd_int_gpio_number);*/
+-		touch_irq = irq_of_parse_and_map(node, 0);
++		/*gtp_touch_irq = gpio_to_irq(gtp_tpd_int_gpio_number);*/
++		gtp_touch_irq = irq_of_parse_and_map(node, 0);
+ 
+ 		if (!int_type) {/* EINTF_TRIGGER */
+ 			ret =
+-					request_irq(touch_irq, tpd_eint_interrupt_handler, IRQF_TRIGGER_RISING,
++					request_irq(gtp_touch_irq, tpd_eint_interrupt_handler, IRQF_TRIGGER_RISING,
+ 					TPD_DEVICE, NULL);
+ 			gtp_eint_trigger_type = IRQF_TRIGGER_RISING;
+ 			if (ret > 0)
+ 				GTP_ERROR("tpd request_irq IRQ LINE NOT AVAILABLE!.");
+ 		} else {
+ 			ret =
+-					request_irq(touch_irq, tpd_eint_interrupt_handler,
++					request_irq(gtp_touch_irq, tpd_eint_interrupt_handler,
+ 					IRQF_TRIGGER_FALLING, TPD_DEVICE, NULL);
+ 			gtp_eint_trigger_type = IRQF_TRIGGER_FALLING;
+ 			if (ret > 0)
+@@ -1860,7 +1865,7 @@ int tpd_reregister_from_tui(void)
+ {
+ 	int ret = 0;
+ 
+-	free_irq(touch_irq, NULL);
++	free_irq(gtp_touch_irq, NULL);
+ 
+ 	ret = tpd_irq_registration();
+ 	if (ret < 0) {
+@@ -2007,17 +2012,17 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
+ 
+ 	/* configure the gpio pins */
+ /*ZH
+-	err = gpio_request_one(tpd_rst_gpio_number, GPIOF_OUT_INIT_LOW,
++	err = gpio_request_one(gtp_tpd_rst_gpio_number, GPIOF_OUT_INIT_LOW,
+ 				 "touchp_reset");
+ 	if (err < 0) {
+ 		GTP_ERROR("Unable to request gpio reset_pin\n");
+ 		return -1;
+ 	}
+-	err = gpio_request_one(tpd_int_gpio_number, GPIOF_IN,
++	err = gpio_request_one(gtp_tpd_int_gpio_number, GPIOF_IN,
+ 				 "tpd_int");
+ 	if (err < 0) {
+ 		GTP_ERROR("Unable to request gpio int_pin\n");
+-		gpio_free(tpd_rst_gpio_number);
++		gpio_free(gtp_tpd_rst_gpio_number);
+ 		return -1;
+ 	}
+ */
+@@ -2049,7 +2054,7 @@ static irqreturn_t tpd_eint_interrupt_handler(int irq, void *dev_id)
+ 	tpd_flag = 1;
+ 	/* enter EINT handler disable INT, make sure INT is disable when handle touch event including top/bottom half */
+ 	/* use _nosync to avoid deadlock */
+-	/*disable_irq_nosync(touch_irq);*/
++	/*disable_irq_nosync(gtp_touch_irq);*/
+ 	wake_up_interruptible(&waiter);
+ 	return IRQ_HANDLED;
+ }
+@@ -2078,7 +2083,7 @@ void force_reset_guitar(void)
+ 	GTP_INFO("force_reset_guitar");
+ 	is_resetting = 1;
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ 	GTP_GPIO_OUTPUT(GTP_RST_PORT, 0);
+ 	GTP_GPIO_OUTPUT(GTP_INT_PORT, 0);
+ 
+@@ -2102,7 +2107,7 @@ void force_reset_guitar(void)
+ 	msleep(30);
+ 
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 
+ 	for (i = 0; i < 5; i++) {
+ 		/* Reset Guitar */
+@@ -2470,7 +2475,7 @@ static int touch_event_handler(void *unused)
+ 
+ 		set_current_state(TASK_RUNNING);
+ 		mutex_lock(&i2c_access);
+-		disable_irq(touch_irq);
++		disable_irq(gtp_touch_irq);
+ #if defined(CONFIG_GTP_CHARGER_SWITCH)
+ 		gtp_charger_switch(0);
+ #endif
+@@ -2604,7 +2609,7 @@ static int touch_event_handler(void *unused)
+ #else
+ 		{
+ #endif
+-				enable_irq(touch_irq);
++				enable_irq(gtp_touch_irq);
+ 				mutex_unlock(&i2c_access);
+ 				GTP_INFO("buffer not ready");
+ 				continue;
+@@ -2816,7 +2821,7 @@ exit_work_func:
+ 				GTP_INFO("I2C write end_cmd	error!");
+ 		}
+ 		/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-		enable_irq(touch_irq);
++		enable_irq(gtp_touch_irq);
+ 
+ 		mutex_unlock(&i2c_access);
+ 
+@@ -2942,7 +2947,11 @@ Output:
+ *******************************************************/
+ static s8 gtp_enter_sleep(struct i2c_client *client)
+ {
++/* nikel: ret is only used by the power-control branch; keep the other
++ * knob combinations -Werror clean (the #else path declares its own). */
++#if defined(CONFIG_GTP_POWER_CTRL_SLEEP)
+ 	int ret = 0;
++#endif
+ 
+ #if defined(CONFIG_GTP_COMPATIBLE_MODE)
+ 	if (CHIP_TYPE_GT9F == gtp_chip_type) {
+@@ -3110,10 +3119,10 @@ static s8 gtp_wakeup_sleep(struct i2c_client *client)
+ 			doze_status = DOZE_DISABLED;
+ 
+ 			/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-			disable_irq(touch_irq);
++			disable_irq(gtp_touch_irq);
+ 			gtp_reset_guitar(client, 20);
+ 			/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-			enable_irq(touch_irq);
++			enable_irq(gtp_touch_irq);
+ 		} else {
+ 			GTP_DEBUG("slide(double click) wakeup, no reset guitar");
+ 			doze_status = DOZE_DISABLED;
+@@ -3128,11 +3137,11 @@ static s8 gtp_wakeup_sleep(struct i2c_client *client)
+ /* } */
+ /* else */
+ /* { */
+-/* gpio_direction_output(tpd_int_gpio_number, 1); */
++/* gpio_direction_output(gtp_tpd_int_gpio_number, 1); */
+ /* msleep(5); */
+ /* } */
+ 
+-		/* gpio_direction_input(tpd_int_gpio_number); */
++		/* gpio_direction_input(gtp_tpd_int_gpio_number); */
+ 		gtp_reset_guitar(client, 20);
+ 
+ 		return 2;
+@@ -3209,7 +3218,7 @@ static void tpd_suspend(struct device *h)
+ 	ret = gtp_enter_doze(i2c_client_tp_point);
+ #else
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ 	ret = gtp_enter_sleep(i2c_client_tp_point);
+ 	if (ret < 0)
+ 		GTP_ERROR("GTP early suspend failed.");
+@@ -3252,7 +3261,7 @@ static void tpd_resume(struct device *h)
+ 	mutex_lock(&i2c_access);
+ 	tpd_halt = 0;
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 	mutex_unlock(&i2c_access);
+ #endif
+ 
+@@ -3289,7 +3298,7 @@ static void tpd_off(void)
+ 
+ 	tpd_halt = 1;
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ }
+ 
+ static void tpd_on(void)
+@@ -3310,7 +3319,7 @@ static void tpd_on(void)
+ 	if (ret < 0)
+ 		GTP_ERROR("GTP later resume failed.");
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 	tpd_halt = 0;
+ }
+ 
+diff --git a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_update.c b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_update.c
+index d33b4439..876d00f4 100644
+--- a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_update.c
++++ b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/gt9xx_update.c
+@@ -1981,7 +1981,7 @@ s32 gup_update_proc(void *dir)
+ 		goto file_fail;
+ 	}
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ 	gtp_esd_switch(i2c_client_tp_point, SWITCH_OFF);
+ #endif
+@@ -2078,7 +2078,7 @@ update_fail:
+ 
+ file_fail:
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 
+ 	if (update_msg.file && !IS_ERR(update_msg.file)) {
+ 		if (update_msg.old_fs)
+@@ -2682,7 +2682,7 @@ s32 gup_fw_download_proc(void *dir, u8 dwn_mode)
+ 		goto file_fail;
+ 	}
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ 	if (NULL != dir) {
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ 		gtp_esd_switch(i2c_client_tp_point, SWITCH_OFF);
+@@ -2729,7 +2729,7 @@ s32 gup_fw_download_proc(void *dir, u8 dwn_mode)
+ 	}
+ 	show_len = 100;
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 	return SUCCESS;
+ 
+ download_fail:
+@@ -2743,7 +2743,7 @@ download_fail:
+ file_fail:
+ 	show_len = 200;
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 	return FAIL;
+ }
+ 
+@@ -3188,7 +3188,7 @@ s32 gup_load_system(char *firmware, s32 length, u8 need_check)
+ 
+ 	/* disable irq & ESD protect */
+ 	/* mt_eint_mask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	disable_irq(touch_irq);
++	disable_irq(gtp_touch_irq);
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ 	gtp_esd_switch(i2c_client_tp_point, SWITCH_OFF);
+ #endif
+@@ -3218,7 +3218,7 @@ gup_load_system_exit:
+ #endif
+ #endif
+ 	/* mt_eint_unmask(CUST_EINT_TOUCH_PANEL_NUM); */
+-	enable_irq(touch_irq);
++	enable_irq(gtp_touch_irq);
+ 	return ret;
+ }
+ 
+diff --git a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/config_default/gt9xx_config.h b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/config_default/gt9xx_config.h
+index e06b3977..124ff30d 100644
+--- a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/config_default/gt9xx_config.h
++++ b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/config_default/gt9xx_config.h
+@@ -19,6 +19,13 @@
+  *
+  */
+ 
++/* nikel: panel maximum resolution. gtp_init_panel() falls back to these
++ * (GTP_MAX_WIDTH/GTP_MAX_HEIGHT) only when it cannot read the config that
++ * is already stored inside the touch IC ("driver not send config" path);
++ * the values never get written to the IC. */
++#define GTP_MAX_WIDTH		1080
++#define GTP_MAX_HEIGHT		1920
++
+ #ifndef _GT9XX_CONFIG_H_
+ #define _GT9XX_CONFIG_H_
+ /* ***************************PART2:TODO define********************************** */
+diff --git a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/tpd_gt9xx_common.h b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/tpd_gt9xx_common.h
+index 6f95564f..4ac8c521 100644
+--- a/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/tpd_gt9xx_common.h
++++ b/drivers/input/touchscreen/mediatek/GT9XX_hotknot_phone/include/tpd_gt9xx_common.h
+@@ -396,9 +396,9 @@ void force_reset_guitar(void);
+ extern u8 is_resetting;
+ #endif
+ 
+-extern unsigned int touch_irq;
+-extern unsigned int tpd_rst_gpio_number;
+-extern unsigned int tpd_int_gpio_number;
++extern unsigned int gtp_touch_irq;
++extern unsigned int gtp_tpd_rst_gpio_number;
++extern unsigned int gtp_tpd_int_gpio_number;
+ extern struct i2c_client *i2c_client_tp_point;
+ #if defined(CONFIG_GTP_ESD_PROTECT)
+ extern void gtp_esd_switch(struct i2c_client *client, s32 on);

@@ -83,6 +83,24 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   waiting for a nonexistent `/sys/class/switch/h2w` node.
   See BUGFIXES §31.
 
+## Status (V20)
+- Second-source touch: the Goodix GT9xx driver is compiled in alongside
+  the FocalTech FT5346 one, for the Goodix GT915L touch IC of some stock
+  units (they boot to the homescreen with dead touch on the 20261206
+  ROM). Both drivers probe through the MTK TPD framework; the first one
+  that answers on its I2C address claims the panel. All firmware/config
+  write knobs stay off — the driver uses the factory config inside the
+  IC. Verified as no-regression on the maintainer's FT5346 unit (kernel
+  #55: the Goodix probe fails cleanly at 0x5d and the FT5346 binds with
+  zero failed transfers); no GT915L unit has tested it yet. See
+  BUGFIXES §32.
+- Kernel cmdline now forwards `androidboot.opt_sim_count=2` (issue #4
+  hygiene: MTK RIL reads the SIM slot count from there).
+- Atmel maXTouch MXT308U (the third stock touch IC) remains unsupported;
+  Xiaomi never released the `mxt308u` driver source. A dead-touch unit
+  whose dmesg shows both probes failing (0x38 and 0x5d) is an Atmel
+  unit by elimination — report it and the driver gets ported.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project
@@ -106,9 +124,11 @@ Panel/touch variants: the kernel source now includes all three LCM drivers
 FT5346 suspend/resume fix, but the 20261206 release ZIP still contains the
 previous BOE-only kernel — Tianma units will bootloop and FT5346 units keep
 the old touch behaviour on that release until the next ROM build.
-Touchscreen support is currently only guaranteed on FocalTech FT5346 units;
-Goodix GT915L and Atmel MXT308U touch panels (also shipped in stock nikel
-units) are not compiled in yet. See BUGFIXES §28, §29 and §30.
+Touchscreen: FocalTech FT5346 units are verified; the Goodix GT915L
+second-source driver is now compiled in (no regression on FT5346 units, but
+no GT915L unit has tested it yet); Atmel maXTouch MXT308U touch panels (also
+shipped in stock nikel units) have no driver yet — Xiaomi never released
+that source. See BUGFIXES §28, §29, §30 and §32.
 
 ## TEE / gatekeeper notes (Kinibi, trustonic t-base 302C)
 - The `mobicore` service is defined ONLY in `/system/etc/init/nikel-fp.rc`

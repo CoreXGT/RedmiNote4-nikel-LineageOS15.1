@@ -58,5 +58,8 @@ Everything not listed here is SHIFT's value.
 | `GOODIX_FINGERPRINT` | (unset) | y | Goodix fingerprint driver |
 | `EXFAT_FS` | (unset) | y | microSD exFAT: Samsung exfat driver shipped in the overlay (`kernel/fs/exfat/`), hooked in by 0020, registered as `sdfat` because MTK's vold mounts exFAT under that name |
 | `NTFS_FS` | (unset) | y | microSD NTFS, enabled in the same overlay 0020 |
+| `TOUCHSCREEN_MTK_GT9XX_HOTKNOT_PHONE` | off | y | second-source touch: some stock nikel units ship a Goodix GT915L instead of the FocalTech FT5346 (stock kernel bd54 carries this driver family too). All GTP_* firmware/config write knobs stay off — the driver uses the factory config inside the IC (BUGFIXES §32) |
+| `GT9XX_FIRMWARE` | (unset) | "firmware_default" | include-path string used by the Goodix driver's Makefile (its `gt9xx_firmware.h` is guarded out while the update knobs are off) |
+| `GT9XX_CONFIG` | (unset) | "config_default" | include-path string used by the Goodix driver's Makefile (`gt9xx_config.h`, where patch 0025 defines the 1080x1920 resolution fallback) |
 
 

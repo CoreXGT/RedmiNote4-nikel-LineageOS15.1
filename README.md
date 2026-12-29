@@ -10,7 +10,7 @@ MT6797 Oreo kernel, with nikel's own drivers ported on top.
 
 ## Notes
 if you want Google play services (Playstore, etc..) install <a href="https://opengapps.org/?arch=arm64&api=8.1">Open GApps</a> or <a href="https://mindthegapps.com/">MindTheGapps 8.1 arm64 instead</a> if not here's some alternative:<br>
-Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this ROM, see issue #3.<br>
+Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this ROM, see [issue #3](https://github.com/CoreXGT/RedmiNote4-nikel-LineageOS15.1/issues/3).<br>
 <a href="https://f-droid.org/">F-Droid</a> is the app distribution ecosystem for Android where your user freedom comes first.<br>
 <a href="https://auroraoss.com/files">Aurora Store</a> The most popular Google Play alternative, free and Open Source interface, simple and secure.
 
@@ -29,8 +29,8 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 
 | Names | status | note |
 |---|---|---|
-| Display | ⚠️ | ✅ nt35532_fhd_boe_vdo_lcm (BOE, verified locally) <br> ✅ nt35596_fhd_tianma_phantom (verified by the reporter of issue #3 on a Tianma unit; one triple-LCM kernel boots both) <br> ❓ nt35596_fhd_tianma_phantom_2 (alias compiled in, no hardware test yet) |
-| Touch | ⚠️ | ✅ FocalTech FT5346 (FT53D46), suspend/resume fixed (BUGFIXES §30) <br> ❌ Goodix GT915L (GT9XX, not compiled in yet) <br> ❌ Atmel maXTouch MXT308U (not compiled in yet) |
+| Display | ⚠️ | ✅ **nt35532_fhd_boe_vdo_lcm** (BOE, verified locally) <br> ✅ **nt35596_fhd_tianma_phantom** (verified by the reporter of issue #3 on a Tianma unit; one triple-LCM kernel boots both) <br> ❓ **nt35596_fhd_tianma_phantom_2** (alias compiled in, no hardware test yet) |
+| Touch | ⚠️ | ✅ **FocalTech FT5346 (FT53D46)**, suspend/resume fixed (BUGFIXES §30) <br> ⚠️ **Goodix GT915L** (GT9XX driver compiled in, no hardware test yet — [BUGFIXES §32](device_xiaomi_nikel/BUGFIXES.md)) <br> ❌ **Atmel maXTouch MXT308U** (not compiled in yet — driver source never released) |
 | Sound | ✅ |  |
 | 3.5 mm headset | ✅ | detected, audio routes to headset and back (kernel ACCDET AP-EINT + framework flag; [BUGFIXES §31](device_xiaomi_nikel/BUGFIXES.md)) |
 | Wi-Fi | ✅ |  |
@@ -38,11 +38,12 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | GPS | ✅ |  |
 | Sensors | ✅ |  |
 | 2G/LTE data | ✅ | ❓ 3G untested |
+| 2G/3G-only SIM Card (pre-4G) | ❌ | Emergency only, see [issue #4](https://github.com/CoreXGT/RedmiNote4-nikel-LineageOS15.1/issues/4) |
 | IMEI | ✅ |  |
 | Compass (YAS537) | ✅ |  |
 | IR blaster | ❓ | untested |
 | capacitive-key light | ✅ |  |
-| Fingerprint | ⚠️ | ⚠️ FPC1145 (partial) <br> ✅ Goodix (works) |
+| Fingerprint | ⚠️ | ⚠️ **FPC1145** (partial) <br> ✅ **Goodix** (works) |
 | Camera (Front/Back) | ✅ |  |
 | flash/flashlight | ✅ |  |
 | dual-SIM | ✅ |  |
@@ -111,7 +112,9 @@ Panel/touch variants: the kernel source now includes all three LCM drivers
 FT5346 suspend/resume fix, but the 20261206 release ZIP still contains the
 previous BOE-only kernel — Tianma units will bootloop and FT5346 units keep
 the old touch behaviour on that release until the next ROM build.
-Touchscreen support is currently only guaranteed on FocalTech FT5346 units;
-Goodix GT915L and Atmel MXT308U touch panels (also shipped in stock nikel
-units) are not compiled in yet. See [BUGFIXES §28](device_xiaomi_nikel/BUGFIXES.md),
-§29 and §30.
+Touchscreen: FocalTech FT5346 units are verified; the Goodix GT915L
+second-source driver is now compiled in (no regression on FT5346 units, but
+no GT915L unit has tested it yet); Atmel maXTouch MXT308U touch panels (also
+shipped in stock nikel units) have no driver yet — Xiaomi never released
+that source. See [BUGFIXES §28](device_xiaomi_nikel/BUGFIXES.md), §29,
+§30 and §32.

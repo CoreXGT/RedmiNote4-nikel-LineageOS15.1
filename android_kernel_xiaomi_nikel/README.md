@@ -21,7 +21,7 @@ already in the tree is detected and skipped.
 | Path | What it is |
 |---|---|
 | `kernel/` | new files, copied into the kernel tree at the same paths |
-| `0001-…patch` … `0024-…patch` | numbered changes, applied at the tree root with `git apply`, in order. Most patch SHIFT's existing files; 0016/0017/0019 patch the overlay's own `nikel.dts`, 0020 the overlay defconfig, 0021 the overlay Tianma driver and 0022 the overlay touch driver, so on a tree that already carries the final overlay files those are detected as already applied and skipped |
+| `0001-…patch` … `0025-…patch` | numbered changes, applied at the tree root with `git apply`, in order. Most patch SHIFT's existing files; 0016/0017/0019 patch the overlay's own `nikel.dts`, 0020 the overlay defconfig, 0021 the overlay Tianma driver and 0022 the overlay touch driver, so on a tree that already carries the final overlay files those are detected as already applied and skipped |
 | `nikel_defconfig.changes.md` | every config difference from SHIFT's `SHIFT5me_defconfig`, and why |
 | `README-panel.md` | notes on the display panel driver |
 | `nikel-cw2015-profile.md` | backup of the battery gauge profile read from a working nikel |
@@ -33,6 +33,7 @@ already in the tree is detected and skipped.
 |---|---|
 | `arch/arm64/boot/dts/nikel.dts` | nikel board description: pins, supplies, I2C devices, built on SHIFT's MT6797 base |
 | `arch/arm64/configs/nikel_defconfig` | kernel configuration (Trustonic TEE, nikel drivers, SHIFT-only parts off) |
+| `include/linux/rtpm_prio.h` | MediaTek RT-priority constants (from Xiaomi's released nikel source); the Goodix GT9xx touch thread sets its RT priority to `RTPM_PRIO_TPD` |
 | `drivers/misc/mediatek/lcm/nt35532_fhd_boe_vdo_lcm/` | BOE NT35532 FHD panel, from the stock kernel (the 20261206 ROM shipped only this one); registered together with the Tianma driver by patch 0001 |
 | `drivers/misc/mediatek/lcm/nt35596_fhd_tianma_phantom/` | Tianma NT35596 1080p panel; the `nt35596_fhd_tianma_phantom_2` board revision is registered as an alias by patch 0021 |
 | `drivers/input/touchscreen/mediatek/ft5346/` | stock Xiaomi FocalTech FT5346 driver (core, ctl, ex_fun, flash, gesture + firmware tables) — this is what the kernel builds; patch 0022 reworks its suspend/resume (touch went sticky/garbled after lock/unlock, issue #3) |
@@ -77,6 +78,7 @@ already in the tree is detected and skipped.
 | `0022-nikel-ft5346-touch-keep-powered` | FT5346 suspend/resume: keep the controller powered across suspend and replay the full probe init on resume, instead of power-cycling + writing a partial register set (sticky/garbled touch after lock/unlock; issue #3) |
 | `0023-nikel-hps-four-little-core-floor` | hotplug strategy: floor the little cluster at the perf-service request, so PPM's one-core idle drops do not stall the UI/touch threads |
 | `0024-nikel-mu3d-charger-detect` | MU3D USB: charger-type and VBUS detection fall back to standard-host + the PMIC chrdet bit when the smart-battery framework is off |
+| `0025-nikel-goodix-gt9xx-second-source` | second-source touch for the Goodix GT915L IC of some stock units: enables SHIFT's `GT9XX_hotknot_phone/` driver (defconfig, all firmware/config write knobs off — it uses the factory config inside the IC), binds it to the `gt_cap_touch@5d` node instead of the FocalTech `cap_touch@38`, defines the panel-resolution fallback macros, guards one unused variable and renames three colliding globals so it links alongside ft5346; `include/linux/rtpm_prio.h` ships as a new file |
 
 ## Status
 
@@ -96,6 +98,10 @@ already in the tree is detected and skipped.
 **Not working yet:**
 - Main camera autofocus: the focus motor does not answer on I2C, most likely an unpowered supply
 - Touch firmware upgrade: disabled on purpose — the Kconfig gate (`TOUCHSCREEN_MTK_FT5346` / `FT_AUTO_UPGRADE_SUPPORT`, `CUST_FTS_APK_DEBUG`) is not set in the defconfig, even though the stock FocalTech driver ships with firmware tables
+- Atmel maXTouch MXT308U touch panels: the third stock touch IC has no driver — Xiaomi never released the `mxt308u` source (BUGFIXES §32)
+
+**Compiled in, no such unit tested yet:**
+- Goodix GT915L second-source touch (patch 0025): the stock kernel carries the same Goodix driver family, and FT5346 units show no regression (the Goodix probe fails cleanly at 0x5d and the FT5346 binds normally), but no GT915L unit has booted it yet — see BUGFIXES §32
 
 ## Safety
 

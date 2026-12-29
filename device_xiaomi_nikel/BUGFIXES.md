@@ -863,3 +863,121 @@ fix (Image.gz-dtb md5 `2b04c1e53339718cf5c93720dc019f2d`). On the
 framework flag is missing in that build) — the image proves the kernel
 side only, with the dmesg/procfs checks above. Full detection ships with
 the next ROM build, which bakes in both the kernel and the overlay flag.
+
+## 32. Goodix GT915L touch units: touch and capacitive keys dead, boots to homescreen (2026-12-28)
+
+**Symptom (reported before issue #3 existed):** on the 20261206 ROM the
+unit boots all the way to the homescreen but the touch panel and the 3
+capacitive keys never respond. The same unit works on MIUI and on the
+LineageOS 14.1 build. The reporter's own investigation identified the
+touch IC as Goodix; the reporter later became unavailable to test, so no
+Goodix unit has been verified on this fix yet.
+
+**Root cause: nikel shipped with (at least) three touch ICs, and our
+kernel built only one driver.** The stock Xiaomi kernel (bd54, 3.18.M2+,
+2019-04-19 — the same binary the LineageOS 14.1 build ships as
+`prebuilt/kernel`) compiles FOUR touch drivers: the FocalTech FT5x0x and
+FT5346 drivers (strings: `boen:Ft5346`, `Checksum FT5X26`,
+`focaltech_ctl/ex_fun/flash`), a Goodix GT9XX driver (`==== GT9XX config
+init value====`, `GTP-ERROR ... burn_dsp_isp`, plus `915L`/`GT915L` —
+the Goodix units use a GT915L) and an Atmel maXTouch driver
+(`mtk-tpd: Atmel I2C Touchscreen Driver`, `atmel_mxt_ts T100 touchscreen`,
+built from
+`.../nikel-mm-stable-build/kernel-3.18/drivers/input/touchscreen/mediatek/mxt308u/atmel_mxt_ts.c`).
+Xiaomi's released nikel kernel source (which our ft5346 port came from)
+contains only the FocalTech FT5346 driver, so the other two went
+unnoticed when we rebuilt on the SHIFT base. The hardware evidence was
+in the board description all along: `nikel.dts` (copied verbatim from
+the stock DTB) declares three touch candidates on I2C1 — `cap_touch@38`
+(FocalTech), `atmel_cap_touch@4a` (Atmel MXT308U), `gt_cap_touch@5d`
+(Goodix GT915L) — all `status = "okay"`.
+
+**Fix (kernel only): enable the Goodix GT9XX driver that already ships
+in SHIFTPHONES' MT6797 tree** (`drivers/input/touchscreen/mediatek/
+GT9XX_hotknot_phone/`, the same Goodix SDK lineage as the stock bd54
+driver — probe strings and the 0x5d I2C address match) alongside our
+FT5346 port:
+
+- `CONFIG_TOUCHSCREEN_MTK_GT9XX_HOTKNOT_PHONE=y` (plus the string
+  configs `GT9XX_FIRMWARE="firmware_default"`,
+  `GT9XX_CONFIG="config_default"` that the driver Makefile uses for its
+  include paths).
+- Every write path stays OFF: `GTP_DRIVER_SEND_CFG`, `GTP_AUTO_UPDATE`,
+  `GTP_HEADER_FW_UPDATE`, `GTP_CUSTOM_CFG`, `GTP_COMPATIBLE_MODE`,
+  `GTP_CREATE_WR_NODE`, `GTP_ESD_PROTECT` — the driver never writes
+  firmware or config to the IC; it uses the factory configuration
+  stored inside it (same policy as the FT5346 port). This also keeps
+  the 878 KB Goodix firmware header out of gt9xx_update.o (its include
+  is guarded).
+- New file `include/linux/rtpm_prio.h` (taken from Xiaomi's released
+  nikel kernel source): the driver's touch thread sets its RT priority
+  to `RTPM_PRIO_TPD`; SHIFT's tree has no such header. Self-contained,
+  no config dependencies.
+- Kernel overlay patch
+  `0025-nikel-goodix-gt9xx-second-source.patch` (driver fixes needed to
+  build this never-compiled path):
+  - `gt9xx_dt_match` rebound from `mediatek,cap_touch` (the FocalTech
+    node) to `mediatek,gt_cap_touch` (the Goodix node, i2c 0x5d). Found
+    on the maintainer's FT5346 unit before shipping the test image:
+    dmesg showed every Goodix probe failing at addr 0x38 and zero at
+    0x5d — the IC would never have been reached. The FT5346 driver owns
+    `cap_touch@38`; the capacitive keys, EINT 85, rst-gpio 68 and the
+    1080x1920 resolution all come from the shared `touch@` node read by
+    the tpd core, so no other dts change is needed.
+  - `GTP_MAX_WIDTH`/`GTP_MAX_HEIGHT` defined (1080/1920) in
+    `include/config_default/gt9xx_config.h` — the "driver not send
+    config" fallback path referenced them but no tree defined them
+    (that path had evidently never been compiled by anyone).
+  - `gtp_enter_sleep`: `int ret` guarded under
+    `CONFIG_GTP_POWER_CTRL_SLEEP` (-Werror unused-variable; the #else
+    path declares its own).
+  - Three colliding globals renamed with a `gtp_` prefix
+    (`gtp_touch_irq`, `gtp_tpd_int_gpio_number`,
+    `gtp_tpd_rst_gpio_number`) — both drivers defined
+    `touch_irq`/`tpd_int_gpio_number`/`tpd_rst_gpio_number` and could
+    not link together.
+
+**Probe order (why FT5346 units stay safe):** the GT9XX driver registers
+first (Makefile order), so its doomed 0x5d probe — including the
+reset-line toggle it does at probe start ("GTP RESET!", the shared
+rst-gpio 68) — completes before the ft5346 driver binds and initializes
+the IC. On Goodix units the probe at 0x5d succeeds immediately and the
+tpd core stops at the first loaded driver. Cost: ~1.5 s of failed-probe
+retries at boot on FT5346 units, after which touch initializes normally.
+
+**Verification:**
+- Maintainer's FT5346 unit (BOE panel, fw T0.0), kernels #54 and #55 via
+  fastboot boot: touch and capacitive keys work, no regression. Kernel
+  #55 dmesg shows the intended sequence — Goodix registers first
+  (0.70 s), toggles the reset line once (1.27 s), fails cleanly at addr
+  0x5d (5 retries + one power-cycle loop, "tpd registration fail" at
+  2.76 s), and the tpd core switches to the FT5x0x driver (4.52 s) which
+  binds with zero failed transfers.
+- No Goodix unit verified yet (the reporter became unavailable). The
+  driver is believed to accept the GT915L: the stock bd54 driver uses
+  the identical probe test (`GTP_REG_HW_INFO : %08X`, `GTP i2c test
+  failed time %d.`) and it works on GT915L units, and the accepted
+  HW-info value 0x00900600 is a family constant (five Goodix drivers in
+  the SHIFT tree use the same value).
+- First GT915L unit to boot the next ROM (or the test image
+  `nikel_build/nikel-boot-goodix-test.zip`, Image.gz-dtb md5
+  `18ababf8f3b6ef3592c3b70443478011`) should report the dmesg
+  `GT9XX Version ID` lines — they document the exact IC model and
+  firmware, and confirm or refute the above.
+
+**Notes:**
+- Atmel MXT308U units (the third stock touch IC) remain unsupported:
+  Xiaomi never released the `mxt308u` driver — it exists only in their
+  internal build tree (path above) and is absent from the released
+  nikel source, MiCode's hennessy-l-oss, the Meizu MX6/ALPS MT6797
+  trees and SHIFTPHONES' tree. A unit that boots with dead touch and
+  whose dmesg shows BOTH probes failing (FT5346 at 0x38 and GT9XX at
+  0x5d) is an Atmel unit by elimination; that is the signal to port
+  the driver (mido-n-oss has Xiaomi's `atmel_mxt_ts.c` as a reference)
+  with a real tester available.
+- The stock bd54 driver carries a Xiaomi gesture customization
+  (`liml_gtp ...` strings, double-tap wake on MIUI) that the SHIFT
+  driver does not have. Gesture support is deliberately out of scope.
+- If a GT915L unit needs a config write after all (touch dead or
+  coordinates wrong), the fallback is `GTP_DRIVER_SEND_CFG` with a
+  config dumped from that unit's IC — not enabled by default.
