@@ -24,8 +24,8 @@ Nothing in these scripts touches the phone. Flashing is always a separate, manua
 | `nikel_setup_and_build.sh` | kernel build script | this repository |
 | `nikel_lineage_build.sh` | ROM build script | this repository |
 | `nikel-kernel-overlay.tar.gz` | nikel kernel patches and drivers | the kernel overlay repository, packed with its files at the top level |
-| `nikel-lineage-trees.tar.gz` | `device/xiaomi/nikel` | the device tree repository, packed as `device/xiaomi/nikel/...` |
-| `stock-3x64/` | a copy of `/system` from nikel's stock MIUI (`V10.2.2.0.MBFCNXM`) | your own phone, while it still runs MIUI |
+| `nikel-lineage-trees.tar.gz` | `device/xiaomi/nikel` | the device tree repository, packed as `device/xiaomi/nikel/...`|
+| `stock-3x64/` | a copy of `/system` from nikel's stock MIUI `V10.2.2.0.MBFCNXM` (China) or <br> if you use `V10.2.1.0.MBFMIXM` (Global), you still need these 6 missing files from China version: <br> /system/lib/libMcClient.so<br> /system/lib64/libMcClient.so<br> /system/lib/hw/consumerir.mt6797.so<br> /system/lib64/hw/consumerir.mt6797.so<br> /system/lib64/hw/fingerprint.mt6797.so<br> /system/lib64/lib_fpc_tac_shared.so<br> | your own phone, while it still runs MIUI |
 | `vendor.img`, or an unpacked copy in `~/nikel/shift-vendor` | SHIFT5me ShiftOS 8.1 vendor image | SHIFTPHONES' firmware |
 
 The proprietary files (`stock-3x64` and SHIFT's vendor image) are **not** part of any of the repositories and must not be uploaded anywhere. `proprietary-files.txt` and `proprietary-files-nikel.txt` in the device tree list exactly which files are taken from each.
