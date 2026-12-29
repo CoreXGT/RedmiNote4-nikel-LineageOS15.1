@@ -59,4 +59,20 @@ extract "$MY_DIR"/proprietary-files-nikel.txt "$LINKS/nikel"
 echo "== nikel fix-ups"
 python3 "$MY_DIR"/camera/patch_libcameracustom.py "$LINEAGE_ROOT"/vendor/"$VENDOR"/"$DEVICE"/proprietary
 
+# /dev/fm: FMRadio runs as uid system and cannot open the stock 0660
+# media:media node, and ueventd re-applies its rule after init's chmod -
+# fix the mode at the source instead (BUGFIXES section 38).
+FM_UEVENTD="$LINEAGE_ROOT"/vendor/"$VENDOR"/"$DEVICE"/proprietary/vendor/ueventd.rc
+python3 - "$FM_UEVENTD" <<'EOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+new, n = re.subn(r'(?m)^(/dev/fm\s+)0660(\s+media\s+media)', r'\g<1>0666\g<2>', s)
+if n != 1:
+    print("ueventd /dev/fm rule: UNEXPECTED (%d matches) - vendor file changed?" % n)
+    sys.exit(1)
+open(p, 'w').write(new)
+print("ueventd /dev/fm rule: 0660 -> 0666 (applied)")
+EOF
+
 bash "$MY_DIR"/setup-makefiles.sh
