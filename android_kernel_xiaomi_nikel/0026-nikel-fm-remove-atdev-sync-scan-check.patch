@@ -1,0 +1,12 @@
+diff --git a/drivers/misc/mediatek/connectivity/fmradio/mt6631/pub/mt6631_fm_lib.c b/drivers/misc/mediatek/connectivity/fmradio/mt6631/pub/mt6631_fm_lib.c
+index 606a175a..c6c88db8 100644
+--- a/drivers/misc/mediatek/connectivity/fmradio/mt6631/pub/mt6631_fm_lib.c
++++ b/drivers/misc/mediatek/connectivity/fmradio/mt6631/pub/mt6631_fm_lib.c
+@@ -1664,7 +1664,6 @@ static signed int mt6631_soft_mute_tune(unsigned short freq, signed int *rssi, s
+ 		    && (fm_config.rx_cfg.atdc_th >= ATDC)
+ 		    && (fm_config.rx_cfg.mr_th <= MR)
+ 		    && (fm_config.rx_cfg.prx_th <= PRX)
+-		    && (ATDEV >= ATDC)	/* sync scan algorithm */
+ 		    && (fm_config.rx_cfg.smg_th <= softmuteGainLvl)) {
+ 			*valid = true;
+ 		} else {

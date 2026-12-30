@@ -21,7 +21,7 @@ already in the tree is detected and skipped.
 | Path | What it is |
 |---|---|
 | `kernel/` | new files, copied into the kernel tree at the same paths |
-| `0001-…patch` … `0025-…patch` | numbered changes, applied at the tree root with `git apply`, in order. Most patch SHIFT's existing files; 0016/0017/0019 patch the overlay's own `nikel.dts`, 0020 the overlay defconfig, 0021 the overlay Tianma driver and 0022 the overlay touch driver, so on a tree that already carries the final overlay files those are detected as already applied and skipped |
+| `0001-…patch` … `0026-…patch` | numbered changes, applied at the tree root with `git apply`, in order. Most patch SHIFT's existing files; 0016/0017/0019 patch the overlay's own `nikel.dts`, 0020 the overlay defconfig, 0021 the overlay Tianma driver and 0022 the overlay touch driver, so on a tree that already carries the final overlay files those are detected as already applied and skipped |
 | `nikel_defconfig.changes.md` | every config difference from SHIFT's `SHIFT5me_defconfig`, and why |
 | `README-panel.md` | notes on the display panel driver |
 | `nikel-cw2015-profile.md` | backup of the battery gauge profile read from a working nikel |
@@ -79,6 +79,7 @@ already in the tree is detected and skipped.
 | `0023-nikel-hps-four-little-core-floor` | hotplug strategy: floor the little cluster at the perf-service request, so PPM's one-core idle drops do not stall the UI/touch threads |
 | `0024-nikel-mu3d-charger-detect` | MU3D USB: charger-type and VBUS detection fall back to standard-host + the PMIC chrdet bit when the smart-battery framework is off |
 | `0025-nikel-goodix-gt9xx-second-source` | second-source touch for the Goodix GT915L IC of some stock units: enables SHIFT's `GT9XX_hotknot_phone/` driver (defconfig, all firmware/config write knobs off — it uses the factory config inside the IC), binds it to the `gt_cap_touch@5d` node instead of the FocalTech `cap_touch@38`, defines the panel-resolution fallback macros, guards one unused variable and renames three colliding globals so it links alongside ft5346; `include/linux/rtpm_prio.h` ships as a new file |
+| `0026-nikel-fm-remove-atdev-sync-scan-check` | FM scan verdict: drop the hardcoded `ATDEV >= ATDC` sync check in `mt6631_soft_mute_tune`; the app now verifies every scan/seek candidate by measuring demodulated audio RMS, so this gate only made real stations (106.2 MHz) drop out on bad-metric days (BUGFIXES §39) |
 
 ## Status
 
