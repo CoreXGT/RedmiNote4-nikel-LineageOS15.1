@@ -1,0 +1,208 @@
+diff --git a/src/com/android/fmradio/FmService.java b/src/com/android/fmradio/FmService.java
+index 806ff4f..53d6cf5 100644
+--- a/src/com/android/fmradio/FmService.java
++++ b/src/com/android/fmradio/FmService.java
+@@ -463,6 +463,21 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             CHANNEL_CONFIG, AUDIO_FORMAT);
+     private boolean mIsRender = false;
+ 
++    // Audio-verified scan (BUGFIXES section 39): the nikel front end sees
++    // spur comb lines that pass every chip-level scan gate with better
++    // metrics than real stations, so the raw sweep list is full of silent
++    // channels. After the sweep, tune to every candidate and measure the
++    // demodulated audio energy through this render path - channels that
++    // produce no audio are dropped from the scan list.
++    private static final int VERIFY_SETTLE_MS = 100;
++    private static final int VERIFY_SHORTS_TARGET = 17600; // ~200ms @ 44.1k stereo
++    private static final int VERIFY_WAIT_MS = 600;
++    private static final double VERIFY_RMS_THRESHOLD = 100.0;
++    private final Object mMeasureLock = new Object();
++    private volatile boolean mMeasureMode = false;
++    private long mMeasureSumSq = 0;
++    private int mMeasureSamples = 0;
++
+     AudioDevicePort mAudioSource = null;
+     AudioDevicePort mAudioSink = null;
+ 
+@@ -519,6 +534,21 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+                                     + "error size: " + size);
+                             continue;
+                         }
++                        if (mMeasureMode) {
++                            long sum = 0;
++                            int n = 0;
++                            for (int i = 0; i + 1 < size; i += 2) {
++                                int s = (short) ((buffer[i] & 0xFF)
++                                        | (buffer[i + 1] << 8));
++                                sum += (long) s * s;
++                                n++;
++                            }
++                            synchronized (mMeasureLock) {
++                                mMeasureSumSq += sum;
++                                mMeasureSamples += n;
++                                mMeasureLock.notifyAll();
++                            }
++                        }
+                         byte[] tmpBuf = new byte[size];
+                         System.arraycopy(buffer, 0, tmpBuf, 0, size);
+                         // Check again to avoid noises, because mIsRender may be changed
+@@ -822,6 +852,21 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         setRds(false);
+         mIsNativeSeeking = true;
+         float fRet = FmNative.seek(frequency, isUp);
++        // The chip seek verdict accepts silent spur comb lines (BUGFIXES
++        // section 39), so verify every seek result by audio and keep
++        // hopping in the same direction until the station really sounds.
++        int hops = 0;
++        while (!mIsStopScanCalled && hops < 32) {
++            if (isAudibleStation(fRet)) {
++                break;
++            }
++            float next = FmNative.seek(fRet, isUp);
++            if (next == fRet) {
++                break; // wrapped around, nothing new to check
++            }
++            fRet = next;
++            hops++;
++        }
+         mIsNativeSeeking = false;
+         // make mIsStopScanCalled false, avoid stop scan make this true,
+         // when start scan, it will return null.
+@@ -847,6 +892,12 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+             mIsNativeScanning = true;
+             stationsInShort = FmNative.autoScan();
+             mIsNativeScanning = false;
++            // Drop candidates that carry no demodulated audio: spur comb
++            // lines pass every RF gate on nikel (BUGFIXES section 39).
++            if (stationsInShort != null && stationsInShort.length > 0
++                    && !mIsStopScanCalled) {
++                stationsInShort = filterScanByAudio(stationsInShort);
++            }
+         }
+ 
+         setRds(true);
+@@ -870,6 +921,124 @@ public class FmService extends Service implements FmRecorder.OnRecorderStateChan
+         return stations;
+     }
+ 
++    /**
++     * Second scan pass: tune to every candidate station and measure the
++     * demodulated FM audio energy that flows through the render path
++     * (AudioRecord source FM_TUNER). A candidate is kept only when its
++     * audio is alive, so silent front-end spur channels are dropped and
++     * the scan list only contains frequencies that really produce sound.
++     * If measurement cannot run (or every candidate fails, e.g. the render
++     * loop is idle), the raw sweep list is returned unchanged so a broken
++     * measurement never empties the scan.
++     */
++    private short[] filterScanByAudio(short[] candidates) {
++        if (candidates == null || candidates.length == 0) {
++            return candidates;
++        }
++        float origFreq = FmUtils.computeFrequency(mCurrentStation);
++        boolean wasMuted = mIsMuted;
++        setMute(false);
++        ArrayList<Short> audible = new ArrayList<Short>();
++        try {
++            for (int i = 0; i < candidates.length; i++) {
++                short station = candidates[i];
++                if (station < 875 || station > 1080) {
++                    Log.w(TAG, "audioVerify: drop invalid station " + station);
++                    continue;
++                }
++                float mhz = station / 10.0f;
++                double rms = measureAudibleRms(mhz);
++                if (rms >= VERIFY_RMS_THRESHOLD) {
++                    audible.add(station);
++                }
++            }
++        } finally {
++            synchronized (mMeasureLock) {
++                mMeasureMode = false;
++            }
++            setMute(wasMuted);
++            FmNative.tune(origFreq);
++        }
++        if (audible.isEmpty()) {
++            Log.w(TAG, "audioVerify: nothing passed, keep raw sweep list");
++            return candidates;
++        }
++        short[] result = new short[audible.size()];
++        for (int i = 0; i < result.length; i++) {
++            result[i] = audible.get(i).shortValue();
++        }
++        Log.i(TAG, "audioVerify: " + candidates.length + " candidates -> "
++                + result.length + " audible");
++        return result;
++    }
++
++    /**
++     * Tune to the given frequency and measure the demodulated FM audio
++     * energy that flows through the render path. Returns the 16-bit PCM
++     * RMS of ~300 ms of audio, or -1 when the measurement could not run
++     * (tune failed, render loop idle, interrupted).
++     */
++    private double measureAudibleRms(float mhz) {
++        if (!FmNative.tune(mhz)) {
++            return -1.0;
++        }
++        try {
++            Thread.sleep(VERIFY_SETTLE_MS);
++        } catch (InterruptedException e) {
++            return -1.0;
++        }
++        synchronized (mMeasureLock) {
++            mMeasureSumSq = 0;
++            mMeasureSamples = 0;
++            mMeasureMode = true;
++        }
++        long deadline = System.currentTimeMillis() + VERIFY_WAIT_MS;
++        while (true) {
++            synchronized (mMeasureLock) {
++                if (mMeasureSamples >= VERIFY_SHORTS_TARGET) {
++                    break;
++                }
++                long left = deadline - System.currentTimeMillis();
++                if (left <= 0) {
++                    break;
++                }
++                try {
++                    mMeasureLock.wait(left);
++                } catch (InterruptedException e) {
++                    break;
++                }
++            }
++        }
++        double rms = -1.0;
++        int got = 0;
++        synchronized (mMeasureLock) {
++            mMeasureMode = false;
++            got = mMeasureSamples;
++            if (got > 0) {
++                rms = Math.sqrt((double) mMeasureSumSq / got);
++            }
++        }
++        Log.i(TAG, "audioVerify: " + mhz + " MHz rms=" + (int) rms
++                + " samples=" + got);
++        return rms;
++    }
++
++    /**
++     * Verify by audio whether the given frequency really produces sound.
++     * Fails open (returns true) when the measurement cannot run, so a
++     * broken measurement never blocks seeking.
++     */
++    private boolean isAudibleStation(float mhz) {
++        boolean wasMuted = mIsMuted;
++        setMute(false);
++        double rms = measureAudibleRms(mhz);
++        setMute(wasMuted);
++        if (rms < 0) {
++            return true;
++        }
++        return rms >= VERIFY_RMS_THRESHOLD;
++    }
++
+     /**
+      * Check FM Radio is in scan progress or not
+      *
