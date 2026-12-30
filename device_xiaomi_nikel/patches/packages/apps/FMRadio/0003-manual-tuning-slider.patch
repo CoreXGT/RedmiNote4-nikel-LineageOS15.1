@@ -1,0 +1,136 @@
+diff --git a/src/com/android/fmradio/FmMainActivity.java b/src/com/android/fmradio/FmMainActivity.java
+index 82db51b..3334e41 100644
+--- a/src/com/android/fmradio/FmMainActivity.java
++++ b/src/com/android/fmradio/FmMainActivity.java
+@@ -47,6 +47,7 @@ import android.widget.ImageButton;
+ import android.widget.ImageView;
+ import android.widget.LinearLayout;
+ import android.widget.RelativeLayout;
++import android.widget.SeekBar;
+ import android.widget.TextView;
+ import android.widget.Toast;
+ import android.widget.Toolbar;
+@@ -138,6 +139,8 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+     private boolean mIsActivityForeground = true;
+ 
+     private int mCurrentStation = FmUtils.DEFAULT_STATION;
++    /** Manual tuning slider: drag to a frequency, releasing the thumb tunes. */
++    private SeekBar mFreqSlider;
+ 
+     // Instance variables
+     private FmService mService = null;
+@@ -592,6 +595,7 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+         // TODO it's on UI thread, change to sub thread
+         // Change the station frequency displayed.
+         mTextStationValue.setText(FmUtils.formatStation(station));
++        syncFreqSlider();
+         // Show or hide the favorite icon
+         if (FmStation.isFavoriteStation(mContext, station)) {
+             mButtonAddToFavorite.setImageResource(R.drawable.btn_fm_favorite_on_selector);
+@@ -959,6 +963,15 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+         }
+     }
+ 
++    /**
++     * Keep the manual tuning slider in sync with the current station.
++     */
++    private void syncFreqSlider() {
++        if (mFreqSlider != null && mCurrentStation >= 875 && mCurrentStation <= 1080) {
++            mFreqSlider.setProgress(mCurrentStation - 875);
++        }
++    }
++
+     /**
+      * Tune a station
+      *
+@@ -1127,6 +1140,47 @@ public class FmMainActivity extends Activity implements FmFavoriteEditDialog.Edi
+         mButtonPrevStation = (ImageButton) findViewById(R.id.button_prevstation);
+         mButtonNextStation = (ImageButton) findViewById(R.id.button_nextstation);
+ 
++        // Manual tuning slider: drag to a frequency, releasing the thumb
++        // tunes there. Created in code (not in a layout XML) so no new
++        // resource id is needed - the classes-only interim build swaps
++        // classes.dex into the ROM APK and keeps its resources untouched
++        // (BUGFIXES section 39).
++        LinearLayout favoriteContainer = (LinearLayout) findViewById(R.id.favorite_container);
++        if (favoriteContainer != null) {
++            mFreqSlider = new SeekBar(this);
++            mFreqSlider.setMax(1080 - 875); // band 87.5-108.0 MHz in 100 kHz steps
++            final float density = getResources().getDisplayMetrics().density;
++            LinearLayout.LayoutParams sliderParams = new LinearLayout.LayoutParams(
++                    LinearLayout.LayoutParams.MATCH_PARENT, (int) (48 * density));
++            sliderParams.leftMargin = (int) (16 * density);
++            // Leave the right end of the row for the play/stop button: its
++            // 64dp width + 16dp screen margin + 16dp gap = 96dp from the
++            // screen edge, minus the container's 8dp right padding.
++            int fabReserve = getResources().getDimensionPixelSize(R.dimen.play_button_height)
++                    + (int) (32 * density) - (int) (8 * density);
++            sliderParams.rightMargin = Math.max((int) (16 * density), fabReserve);
++            favoriteContainer.addView(mFreqSlider, 0, sliderParams);
++            mFreqSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
++                @Override
++                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
++                    if (fromUser) {
++                        // live preview of the drag position; the real tune
++                        // happens when the thumb is released
++                        mTextStationValue.setText(FmUtils.formatStation(875 + progress));
++                    }
++                }
++
++                @Override
++                public void onStartTrackingTouch(SeekBar seekBar) {
++                }
++
++                @Override
++                public void onStopTrackingTouch(SeekBar seekBar) {
++                    tuneStation(875 + seekBar.getProgress());
++                }
++            });
++        }
++
+         // put favorite button here since it might be used very early in
+         // changing recording mode
+         mCurrentStation = FmStation.getCurrentStation(mContext);
+diff --git a/src/com/android/fmradio/views/FmScroller.java b/src/com/android/fmradio/views/FmScroller.java
+index 74320bb..ca86a68 100644
+--- a/src/com/android/fmradio/views/FmScroller.java
++++ b/src/com/android/fmradio/views/FmScroller.java
+@@ -78,6 +78,11 @@ public class FmScroller extends FrameLayout {
+     private static final int LAND_COLUMN_NUM = 5;
+     private static final int STATE_NO_FAVORITE = 0;
+     private static final int STATE_HAS_FAVORITE = 1;
++    // The manual tuning slider is the first row of the bottom panel. The
++    // panel must stay partly on screen even with zero favorites so the slider
++    // is visible without swiping, and the play button is centered on this row.
++    private static final int SLIDER_ROW_HEIGHT_DP = 48;
++    private static final int SLIDER_ROW_BOTTOM_GAP_DP = 24;
+ 
+     private float[] mLastEventPosition = {
+             0, 0
+@@ -728,7 +733,9 @@ public class FmScroller extends FrameLayout {
+         int height = 0;
+         switch (state) {
+             case STATE_NO_FAVORITE:
+-                height = getHeight();
++                int bottomInset = (int) ((SLIDER_ROW_HEIGHT_DP + SLIDER_ROW_BOTTOM_GAP_DP)
++                        * getResources().getDisplayMetrics().density);
++                height = Math.max(getMinHeight(STATE_NO_FAVORITE), getHeight() - bottomInset);
+                 break;
+             case STATE_HAS_FAVORITE:
+                 height = (int) getResources().getDimension(R.dimen.fm_main_header_big);
+@@ -1157,6 +1164,15 @@ public class FmScroller extends FrameLayout {
+             } else if (height >= mSecondTargetHeight) {
+                 mSecondRangeAdjusterr.handleScroll();
+             }
++            // Keep the play/stop button centered on the slider row (the top
++            // row of the bottom panel, right below the header edge) so the two
++            // share one horizontal band instead of overlapping.
++            float playButtonHeight = mContext.getResources()
++                    .getDimension(R.dimen.play_button_height);
++            float sliderRowHeight = SLIDER_ROW_HEIGHT_DP * mDensity;
++            float playTop = height + (sliderRowHeight - playButtonHeight) / 2f;
++            mPlayButtonView.setPadding(mPlayButtonView.getPaddingLeft(), (int) playTop,
++                    mPlayButtonView.getPaddingRight(), mPlayButtonView.getPaddingBottom());
+         }
+ 
+         private class FirstRangeAdjuster {
