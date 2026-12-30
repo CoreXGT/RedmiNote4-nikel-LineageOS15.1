@@ -1,0 +1,56 @@
+diff --git a/src/com/android/camera/CaptureModule.java b/src/com/android/camera/CaptureModule.java
+index 640da4fd5..e6ad8168c 100644
+--- a/src/com/android/camera/CaptureModule.java
++++ b/src/com/android/camera/CaptureModule.java
+@@ -25,6 +25,7 @@ import android.location.Location;
+ import android.media.MediaActionSound;
+ import android.net.Uri;
+ import android.os.AsyncTask;
++import android.os.Build;
+ import android.os.Handler;
+ import android.os.HandlerThread;
+ import android.os.SystemClock;
+@@ -778,7 +779,14 @@ public class CaptureModule extends CameraModule implements
+ 
+             @Override
+             public boolean isHdrSupported() {
+-                if (ApiHelper.IS_NEXUS_4 && is16by9AspectRatio(mPictureSize)) {
++                if ("nikel".equals(Build.DEVICE)) {
++                    // The MTK v1 HAL runs ZSD HDR but reports completion with
++                    // proprietary callback messages (notify 0x40000000, data
++                    // 0x20000000) instead of CAMERA_MSG_SHUTTER/JPEG, so
++                    // legacy Camera2 never receives the captured frame.
++                    Log.v(TAG, "HDR scene mode disabled: MTK HAL sends non-standard callbacks");
++                    return false;
++                } else if (ApiHelper.IS_NEXUS_4 && is16by9AspectRatio(mPictureSize)) {
+                     Log.v(TAG, "16:9 N4, no HDR support");
+                     return false;
+                 } else {
+diff --git a/src/com/android/camera/app/CameraAppUI.java b/src/com/android/camera/app/CameraAppUI.java
+index 44b4d3b1e..c39475d29 100644
+--- a/src/com/android/camera/app/CameraAppUI.java
++++ b/src/com/android/camera/app/CameraAppUI.java
+@@ -23,6 +23,7 @@ import android.graphics.Matrix;
+ import android.graphics.RectF;
+ import android.graphics.SurfaceTexture;
+ import android.hardware.display.DisplayManager;
++import android.os.Build;
+ import android.util.CameraPerformanceTracker;
+ import android.view.GestureDetector;
+ import android.view.LayoutInflater;
+@@ -1255,7 +1256,14 @@ public class CameraAppUI implements ModeListView.ModeSwitchListener,
+                         hardwareSpec.isFlashSupported());
+             }
+             /** Similar logic applies to the HDR option. */
+-            if (!mController.getSettingsManager().isSet(SettingsManager.SCOPE_GLOBAL,
++            if ("nikel".equals(Build.DEVICE)) {
++                // HDR is unsupported on nikel (MTK HAL never sends the
++                // standard JPEG callback). Overwrite any stale support mode
++                // saved by an older build so the HDR option is hidden.
++                mController.getSettingsManager().set(SettingsManager.SCOPE_GLOBAL,
++                        Keys.KEY_HDR_SUPPORT_MODE_BACK_CAMERA,
++                        getResourceString(R.string.pref_camera_hdr_supportmode_none));
++            } else if (!mController.getSettingsManager().isSet(SettingsManager.SCOPE_GLOBAL,
+                     Keys.KEY_HDR_SUPPORT_MODE_BACK_CAMERA)) {
+                 String hdrSupportMode;
+                 if (hardwareSpec.isHdrPlusSupported()) {

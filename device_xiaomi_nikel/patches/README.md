@@ -40,6 +40,16 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   shim) immediately before the JPEG request, so `takePicture` runs
   while the AF sweep is in flight - the same sequence as the fast
   third-party cameras on this device. See BUGFIXES sections 41 and 45.
+- `packages/apps/Camera2/0002-nikel-disable-broken-hdr-scene-mode.patch`:
+  disables and hides the HDR scene-mode option on nikel. The MTK v1
+  HAL executes ZSD HDR and encodes a JPEG, but reports completion with
+  proprietary callback message types (`notify 0x40000000`, `data
+  0x20000000`) instead of `CAMERA_MSG_SHUTTER`/`CAMERA_MSG_COMPRESSED_IMAGE`,
+  so the standard Camera1 client and the legacy Camera2 shim never get
+  the JPEG and time out. HDR is forced off (any stale saved HDR support
+  mode is overwritten with `none`) and the UI toggle/indicator is
+  hidden. Use OpenCamera's software HDR as the workaround. See BUGFIXES
+  section 49.
 - `frameworks/opt/net/wifi/0001-nikel-5ghz-softap-deterministic-non-dfs-channel.patch`:
   makes the 5 GHz hotspot channel deterministic. AOSP picks a random
   entry from the HAL's AP-valid frequency list on every hotspot start

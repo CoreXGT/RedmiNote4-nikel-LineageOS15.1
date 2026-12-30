@@ -179,6 +179,18 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V33)
+- Camera2 HDR is genuinely broken on this MTK v1 HAL: the HAL runs
+  ZSD HDR fusion and encodes a JPEG, but reports completion with
+  proprietary callback types (`notify 0x40000000`, `data 0x20000000`)
+  instead of the standard `CAMERA_MSG_SHUTTER` / JPEG callback. The
+  framework drops them, so Camera2 never receives the frame and times
+  out after 4 s (BUGFIXES 49). A direct Camera1 test app confirmed
+  `scene-mode=hdr` never delivers `onPictureTaken` even after the HAL
+  finishes encoding. The built-in Camera2 app now forces HDR off and
+  hides the HDR option; use OpenCamera's software HDR (exposure
+  bracketing + merge) instead.
+
 ## Status (V32)
 - Camera2 preview and rear photos were much darker than OpenCamera in
   low light (Camera2 EXIF 30 ms / ISO 394 vs OpenCamera 60 ms / ISO

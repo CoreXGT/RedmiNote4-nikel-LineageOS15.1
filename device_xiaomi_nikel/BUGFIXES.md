@@ -1984,3 +1984,74 @@ awaits a ROM rebuild (framework) with the Camera2 AF-trigger patch
 (section 45) and a flash: in the same low-light scene Camera2 preview
 and photos should match OpenCamera brightness (EXIF exposure near
 60 ms instead of pinned at 30 ms).
+
+## 49. Camera2 HDR capture hangs: MTK HAL sends proprietary callbacks, not Camera1 JPEG (2026-12-30)
+
+**Symptom:** with HDR ON in the ROM's `com.android.camera2`, tapping
+the shutter left the UI stuck on the progress overlay with the shutter
+disabled and no file saved. The app logged `Hit timeout for jpeg
+callback!` and `Capture failed for request` about 4 s after the
+shutter. HDR OFF (`scene-mode=auto`) captured normally in ~0.3-0.9 s.
+
+**Root cause:** the HDR HAL path runs, but never delivers a standard
+Camera1 JPEG callback:
+
+- With HDR ON, `dumpsys media.camera` showed
+  `scene-mode: hdr`, `preview-size: 800x600`, `picture-size: 4096x3072`,
+  `preview-fps-range: 30000,30000`. The MTK v1 HAL logged
+  `updateShotMode <shot mode> 0x12(ZSD HDR)`, then ran `HDRNode`,
+  `HDR_CUST SWHDR FrmNum = 2` (frames at ~30 ms/gain 2560 and
+  ~60 ms/gain 10320), `HdrCore`/`AppHdr` fusion, and `JpgEncHal
+  result:0, size:1298860` followed by `mtkcam/exif`. No
+  `Received jpeg.` ever reached the legacy Camera2 shim; it timed out
+  at `JPEG_FRAME_TIMEOUT = 4000` and failed the request.
+- With HDR OFF, the HAL logged `updateShotMode 0x8(ZSD)`, encoded the
+  JPEG, and the shim logged `Received jpeg.` / `Producing jpeg buffer...`
+  and saved the photo.
+- A temporary direct Camera1 test app isolated the HAL from the Camera2
+  shim. `scene-mode=auto` delivered `onShutter` at ~28 ms and
+  `onPictureTaken` in 222 ms (fixed `[30,30]`, 800x600 preview) and
+  592 ms (flexible `[5,30]`, 1920x1088 preview). `scene-mode=hdr`
+  produced no `onShutter` and no `onPictureTaken` in either
+  configuration, even though the HAL completed ZSD HDR fusion and
+  JPEG encoding (`JpgEncHal result:0, size:2138128` in ~0.5 s for the
+  flexible test).
+- Enabling `dumpsys media.camera -v 2` showed the exact callback
+  problem during the HDR capture:
+  `notifyCallback(1073741824)` (0x40000000),
+  `dataCallback(536870912)` (0x20000000), and
+  `notifyCallback(1073741824)`. `CameraClient` dropped all of them with
+  `lockIfMessageWanted(...): dropped unwanted message`, because a
+  Camera1 client only enables the standard `CAMERA_MSG_*` bits.
+  `notifyCallback(2)` (`CAMERA_MSG_SHUTTER`) and
+  `dataCallback(256)` (`CAMERA_MSG_COMPRESSED_IMAGE`) were never sent.
+  The 4 s legacy-shim timeout is therefore only the visible symptom;
+  increasing it would not produce a photo.
+
+OpenCamera's HDR works because it does not use the HAL HDR scene mode:
+its APK dex shows `PhotoMode.HDR` with `HDRProcessor` /
+`JavaImageFunctionsHDR` and `BURSTTYPE_EXPO` exposure bracketing
+(`takePictureBurstBracketing`, `want_expo_bracketing`), i.e. software
+bracketing and merge/tone-mapping on top of normal captures.
+
+**Fix:** hide and disable the broken HDR scene-mode option in the
+built-in Camera2 app on nikel:
+
+- `patches/packages/apps/Camera2/0002-nikel-disable-broken-hdr-scene-mode.patch`:
+  `CaptureModule.getHardwareSpec().isHdrSupported()` returns false for
+  `Build.DEVICE == "nikel"`. This hides the HDR toggle/indicator and
+  makes `OneCameraCaptureSetting` force the HDR scene setting to false,
+  so normal captures keep working even if the stored HDR preference was
+  on. `CameraAppUI.onChangeCamera()` overwrites the saved
+  `KEY_HDR_SUPPORT_MODE_BACK_CAMERA` with `none` so an existing install
+  with a stale `hdr` support value hides the option instead of showing
+  a disabled button.
+
+Software HDR remains available through OpenCamera; the built-in
+Camera2 app now stays on the normal capture path.
+
+**Verification:** patch 0002 applies and reverses cleanly on top of
+Camera2 patch 0001 on a fresh snapshot; the on-phone Camera1 diagnostic
+proved the missing standard callback. The built-in Camera2 UI change
+awaits the next ROM build/flash. The temporary diagnostic APK was
+uninstalled after testing and `/system` was left unchanged.
