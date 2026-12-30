@@ -36,3 +36,12 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   continuous AF never emits hits a hard 10 s timeout on every rear
   photo. In single-shot mode the HAL runs its own AF sweep inside
   takePicture and the gate is satisfied. See BUGFIXES section 41.
+- `frameworks/opt/net/wifi/0001-nikel-5ghz-softap-deterministic-non-dfs-channel.patch`:
+  makes the 5 GHz hotspot channel deterministic. AOSP picks a random
+  entry from the HAL's AP-valid frequency list on every hotspot start
+  (observed hopping between 5745/5785/5805 MHz), which can also land on
+  a DFS channel - the residual problem of the LOS 14.1 fix (its
+  section 11: "only non-DFS channels are guaranteed"). The patch picks
+  the first non-DFS frequency, and when the HAL gives no channel list
+  it keeps the user's 5 GHz band with the fixed channel 36 instead of
+  silently falling back to 2.4 GHz. See BUGFIXES sections 42-43.

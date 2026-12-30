@@ -1,0 +1,76 @@
+diff --git a/service/java/com/android/server/wifi/util/ApConfigUtil.java b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+index 7bbbc0369..3cfd64840 100644
+--- a/service/java/com/android/server/wifi/util/ApConfigUtil.java
++++ b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+@@ -34,6 +34,9 @@ public class ApConfigUtil {
+     public static final int DEFAULT_AP_BAND = WifiConfiguration.AP_BAND_2GHZ;
+     public static final int DEFAULT_AP_CHANNEL = 6;
+ 
++    /* nikel: fixed 5 GHz fallback channel (36 = 5180 MHz, non-DFS everywhere). */
++    public static final int DEFAULT_AP_CHANNEL_5G = 36;
++
+     /* Return code for updateConfiguration. */
+     public static final int SUCCESS = 0;
+     public static final int ERROR_NO_CHANNEL = 1;
+@@ -60,6 +63,15 @@ public class ApConfigUtil {
+         return -1;
+     }
+ 
++    /**
++     * Whether a frequency belongs to a DFS channel (52-140, 5260-5720 MHz).
++     * @param frequency frequency to check
++     * @return true if the frequency is a DFS channel
++     */
++    private static boolean isDfsFrequency(int frequency) {
++        return frequency >= 5260 && frequency <= 5720;
++    }
++
+     /**
+      * Return a channel number for AP setup based on the frequency band.
+      * @param apBand 0 for 2GHz, 1 for 5GHz
+@@ -91,9 +103,20 @@ public class ApConfigUtil {
+ 
+         /* 5G without DFS. */
+         if (allowed5GFreqList != null && allowed5GFreqList.length > 0) {
+-            /* Pick a random channel from the list of supported channels. */
+-            return convertFrequencyToChannel(
+-                    allowed5GFreqList[sRandom.nextInt(allowed5GFreqList.length)]);
++            /*
++             * nikel: pick the first non-DFS channel deterministically
++             * instead of a random one. A random pick can land on a DFS
++             * channel, which the MTK AP firmware refuses or gates behind
++             * a long CAC - the LOS 14.1 fix for this device kept only the
++             * fixed channel 36 for exactly this reason. A deterministic
++             * pick also keeps the hotspot on a stable channel across
++             * hotspot restarts.
++             */
++            for (int frequency : allowed5GFreqList) {
++                if (!isDfsFrequency(frequency)) {
++                    return convertFrequencyToChannel(frequency);
++                }
++            }
+         }
+ 
+         Log.e(TAG, "No available channels on 5GHz band");
+@@ -139,9 +162,18 @@ public class ApConfigUtil {
+                     return ERROR_NO_CHANNEL;
+                 }
+ 
+-                /* Use the default for HAL without get channel support. */
+-                config.apBand = DEFAULT_AP_BAND;
+-                config.apChannel = DEFAULT_AP_CHANNEL;
++                /*
++                 * nikel: the HAL provides no channel list. Keep the user's
++                 * 5 GHz band choice instead of silently forcing the
++                 * hotspot back to 2.4 GHz; use the fixed non-DFS channel
++                 * for it.
++                 */
++                if (config.apBand == WifiConfiguration.AP_BAND_5GHZ) {
++                    config.apChannel = DEFAULT_AP_CHANNEL_5G;
++                } else {
++                    config.apBand = DEFAULT_AP_BAND;
++                    config.apChannel = DEFAULT_AP_CHANNEL;
++                }
+             }
+         }
+ 

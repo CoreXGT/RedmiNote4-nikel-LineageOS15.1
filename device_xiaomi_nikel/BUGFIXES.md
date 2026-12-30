@@ -1690,3 +1690,38 @@ Hotspot & tethering > Set up Wi-Fi hotspot > "Select AP Band" > "5.0
 GHz Band" > Save; toggle the hotspot on and connect a client device.
 `hostapd_cli -i ap0 -p /data/misc/wifi/hostapd/ctrl status` should
 report `state=ENABLED` with a 5745-5805 MHz freq (ID SIM).
+
+## 43. Hotspot 5 GHz: deterministic non-DFS channel pick (2026-12-30)
+
+**Symptom/risk:** AOSP's `ApConfigUtil.chooseApChannel` picks a
+*random* entry from the HAL's AP-valid 5 GHz frequency list on every
+hotspot start. Two problems: the hotspot lands on a different channel
+on every restart (observed: 5745, 5785 and 5805 MHz in successive
+starts), and if the list ever contains DFS channels (52-140, 5260-5720
+MHz) a pick can fail or stall behind a long CAC. The LOS 14.1 fix for
+this device kept only the fixed channel 36 for exactly this reason
+(14.1 tree, section 11: "only non-DFS channels are guaranteed").
+
+**Fix:**
+`patches/frameworks/opt/net/wifi/0001-nikel-5ghz-softap-deterministic-non-dfs-channel.patch`
+changes `ApConfigUtil`:
+
+- `chooseApChannel` (5 GHz): pick the first non-DFS frequency from the
+  HAL list deterministically instead of a random one (new
+  `isDfsFrequency` helper).
+- `updateApChannelConfig`: when the HAL provides no channel list,
+  keep the user's 5 GHz band with the fixed channel 36
+  (`DEFAULT_AP_CHANNEL_5G`) instead of silently forcing the hotspot
+  back to 2.4 GHz - the cm-14.1 behavior that made "5 GHz does
+  nothing" so confusing there.
+
+With the ID country code the MTK HAL's AP-valid list contained only
+non-DFS channels in six sampled starts (5745-5805 MHz), so in practice
+the deterministic pick is the first list entry (149-family); the DFS
+skip is insurance for other country codes.
+
+`SoftApManager`'s country-code abort is intentionally left alone: on
+15.1 `setCountryCodeHal` succeeds (the 14.1 hunk existed only because
+cm-14.1 had no wificond/vendor HAL support). With no SIM the country
+code is unknown and the dialog stays 2.4-only, which is correct for
+5 GHz regulatory rules.

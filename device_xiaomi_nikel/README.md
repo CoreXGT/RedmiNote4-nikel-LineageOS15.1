@@ -188,6 +188,11 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   was broken: with a persisted 5 GHz band the ROM already brought the
   AP up on channel 149-161 (AP-ENABLED, hostapd_cli state=ENABLED,
   ap0 up with 192.168.43.1/24, tethering running) (BUGFIXES 42).
+- The 5 GHz hotspot channel is now picked deterministically - the
+  first non-DFS entry of the HAL's AP-valid list (fixed channel 36 as
+  fallback when the HAL gives no list) - instead of a random entry
+  that changed on every restart and could land on a DFS channel, the
+  residual imperfection of the LOS 14.1 fix (BUGFIXES 43).
 
 ## Status (V27)
 - ROM build unblocked: the unused recovery.img (the ROM zip only flashes
