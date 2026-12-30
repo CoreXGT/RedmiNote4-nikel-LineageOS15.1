@@ -75,4 +75,40 @@ open(p, 'w').write(new)
 print("ueventd /dev/fm rule: 0660 -> 0666 (applied)")
 EOF
 
+# FM scan/seek thresholds: the SHIFT vendor fm_cust.cfg accepts every
+# 1.7 MHz spur and sideband leak (RSSI -270..-287) while rejecting real
+# stations (SMG 16421, ATDC 3496, sync check). These tuned thresholds keep
+# the audible stations, including 106.2 MHz, and drop the spur crowd;
+# the app's own audio verification then prunes the rest (BUGFIXES 39).
+FM_CFG="$LINEAGE_ROOT/vendor/$VENDOR/$DEVICE/proprietary/vendor/firmware/fm_cust.cfg"
+python3 - "$FM_CFG" <<'EOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+
+def replace_value(text, key, value):
+    return re.subn(r'(?m)^(%s\s*=\s*)-?\d+(\s*)$' % key,
+                   r'\g<1>%s\g<2>' % value, text)
+
+for key, value in (("FM_RX_RSSI_TH_LONG", -269),
+                   ("FM_RX_RSSI_TH_SHORT", -269),
+                   ("FM_RX_SMG_TH", 3000)):
+    s, n = replace_value(s, key, value)
+    if n != 1:
+        print("fm_cust.cfg %s: UNEXPECTED (%d matches) - vendor file changed?"
+              % (key, n))
+        sys.exit(1)
+
+s, n = replace_value(s, "FM_RX_ATDC_TH", 6500)
+if n == 0:
+    s, n = re.subn(r'(?m)^(FM_RX_SMG_TH\s*=\s*3000\s*\n)',
+                   r'\g<1>FM_RX_ATDC_TH = 6500\n', s)
+if n != 1:
+    print("fm_cust.cfg FM_RX_ATDC_TH: UNEXPECTED (%d matches) - vendor file changed?" % n)
+    sys.exit(1)
+
+open(p, 'w').write(s)
+print("fm_cust.cfg: RSSI -269, SMG 3000, ATDC 6500 (applied)")
+EOF
+
 bash "$MY_DIR"/setup-makefiles.sh
