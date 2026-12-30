@@ -29,6 +29,96 @@ export PATH="$HOME/bin:$PATH"
 
 step() { echo; echo "=== $* ==="; }
 
+# Apply a sorted patch series idempotently to one source repo. Stacked
+# patches can rewrite the context of earlier patches, so the old
+# per-patch reverse check misreports patch 1 as unapplied once patches
+# 2+ are in place. Instead, rebuild the series from HEAD in a scratch
+# directory and see which prefix matches the repo, then apply only the
+# remaining patches.
+apply_series() { # <patches-dir> <repo-root> <patch> [patch ...]
+    local pd="$1" repo="$2"; shift 2
+    local patches=("$@")
+    local n=${#patches[@]}
+    [ "$n" -gt 0 ] || return 0
+    [ -d "$repo" ] || { echo "!! source repo not found: $repo"; return 1; }
+
+    local tmp; tmp=$(mktemp -d)
+    local files=() p f
+    for p in "${patches[@]}"; do
+        while IFS= read -r f; do
+            [ -n "$f" ] && files+=("$f")
+        done < <(sed -n -e 's|^diff --git a/.* b/||p' \
+                        -e 's|^+++ b/||p' \
+                        -e 's|^--- a/||p' "$p" \
+                 | sed 's/[[:space:]].*$//')
+    done
+    local ufiles=()
+    while IFS= read -r f; do
+        [ -n "$f" ] && ufiles+=("$f")
+    done < <(printf '%s\n' "${files[@]}" | sort -u)
+
+    # Start from the committed (unpatched) versions of the touched files.
+    for f in "${ufiles[@]}"; do
+        mkdir -p "$tmp/$(dirname "$f")"
+        if git -C "$repo" cat-file -e "HEAD:$f" 2>/dev/null; then
+            git -C "$repo" show "HEAD:$f" > "$tmp/$f"
+        fi
+    done
+
+    same_as_actual() {
+        local f
+        for f in "${ufiles[@]}"; do
+            if [ -e "$tmp/$f" ]; then
+                [ -f "$repo/$f" ] && cmp -s "$tmp/$f" "$repo/$f" || return 1
+            else
+                [ ! -e "$repo/$f" ] || return 1
+            fi
+        done
+        return 0
+    }
+
+    local k=0
+    if ! same_as_actual; then
+        while [ "$k" -lt "$n" ]; do
+            if ! (cd "$tmp" && git apply "${patches[$k]}"); then
+                echo "!! patch series does not apply to HEAD: ${patches[$k]#$pd/}"
+                rm -rf "$tmp"
+                return 1
+            fi
+            k=$((k + 1))
+            same_as_actual && break
+        done
+    fi
+
+    if ! same_as_actual; then
+        echo "!! source tree has local changes or an unknown patch state:"
+        echo "   $repo (${ufiles[*]})"
+        rm -rf "$tmp"
+        return 1
+    fi
+
+    local i rel
+    if [ "$k" -eq "$n" ]; then
+        for ((i = 0; i < n; i++)); do
+            rel="${patches[$i]#$pd/}"
+            echo "already applied: $rel"
+        done
+    else
+        for ((i = k; i < n; i++)); do
+            p="${patches[$i]}"
+            rel="${p#$pd/}"
+            if ! git -C "$repo" apply "$p"; then
+                echo "PATCH FAILED: $rel"
+                rm -rf "$tmp"
+                return 1
+            fi
+            echo "applied: $rel"
+        done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
 case "$1" in
 setup)
     step "Packages (Lineage 15.1 build deps on Ubuntu 22.04)"
@@ -79,16 +169,21 @@ extract)
     step "Source patches (device/xiaomi/nikel/patches)"
     PD="$LOS/device/xiaomi/nikel/patches"
     if [ -d "$PD" ]; then
-        while IFS= read -r p; do
-            rel="${p#$PD/}"; repo="$(dirname "$rel")"
-            if git -C "$LOS/$repo" apply -R --check "$p" 2>/dev/null; then
-                echo "already applied: $rel"
-            elif git -C "$LOS/$repo" apply --check "$p"; then
-                git -C "$LOS/$repo" apply "$p" && echo "applied: $rel"
-            else
-                echo "PATCH FAILED: $rel"; exit 1
-            fi
-        done < <(find "$PD" -name '*.patch' | sort)
+        mapfile -t all_patches < <(find "$PD" -name '*.patch' | sort)
+        if [ "${#all_patches[@]}" -gt 0 ]; then
+            repos=()
+            for p in "${all_patches[@]}"; do
+                rel="${p#$PD/}"; repo="$(dirname "$rel")"
+                case " ${repos[*]} " in
+                    *" $repo "*) ;;
+                    *) repos+=("$repo") ;;
+                esac
+            done
+            for repo in "${repos[@]}"; do
+                mapfile -t repo_patches < <(find "$PD/$repo" -maxdepth 1 -name '*.patch' | sort)
+                apply_series "$PD" "$LOS/$repo" "${repo_patches[@]}" || exit 1
+            done
+        fi
     fi
     step "Kernel (prebuilt)"
     [ -f "$HERE/nikel-Image.gz-dtb" ] || { echo "missing nikel-Image.gz-dtb"; exit 1; }
