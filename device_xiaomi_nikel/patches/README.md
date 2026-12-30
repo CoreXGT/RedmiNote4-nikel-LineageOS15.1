@@ -45,3 +45,12 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   the first non-DFS frequency, and when the HAL gives no channel list
   it keeps the user's 5 GHz band with the fixed channel 36 instead of
   silently falling back to 2.4 GHz. See BUGFIXES sections 42-43.
+- `frameworks/opt/net/wifi/0002-nikel-prefer-upper-non-dfs-5ghz-subband.patch`:
+  the section-43 pick chose channel 36 (the first non-DFS entry of the
+  HAL list), but the MTK driver flags 5180-5240 as no-IR for AP mode,
+  so hostapd refuses to start there ("Channel 36 (primary) not allowed
+  for AP mode" -> AP-DISABLED) and the hotspot is invisible to every
+  client. The pick now prefers the first non-DFS entry >= 5745 MHz
+  (accepted and verified beaconing - a host-side scan sees the SSID at
+  5745 MHz, channel 149), falling back to the first non-DFS entry for
+  other domains. See BUGFIXES section 44.

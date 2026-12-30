@@ -1,0 +1,36 @@
+diff --git a/service/java/com/android/server/wifi/util/ApConfigUtil.java b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+index 3cfd648..e384450 100644
+--- a/service/java/com/android/server/wifi/util/ApConfigUtil.java
++++ b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+@@ -104,14 +104,24 @@ public class ApConfigUtil {
+         /* 5G without DFS. */
+         if (allowed5GFreqList != null && allowed5GFreqList.length > 0) {
+             /*
+-             * nikel: pick the first non-DFS channel deterministically
+-             * instead of a random one. A random pick can land on a DFS
+-             * channel, which the MTK AP firmware refuses or gates behind
+-             * a long CAC - the LOS 14.1 fix for this device kept only the
+-             * fixed channel 36 for exactly this reason. A deterministic
+-             * pick also keeps the hotspot on a stable channel across
+-             * hotspot restarts.
++             * nikel: pick a deterministic channel instead of a random
++             * one (a random pick changes the hotspot channel on every
++             * restart and can land on a DFS channel, which the AP
++             * firmware refuses or gates behind a long CAC - the LOS
++             * 14.1 fix's residual). Prefer the upper non-DFS sub-band
++             * (>= 5745 MHz): the MTK driver flags 5180-5240 as no-IR
++             * for AP mode on this unit, so hostapd refuses to start
++             * there ("Channel 36 (primary) not allowed for AP mode" ->
++             * AP-DISABLED, invisible to clients), while 5745-5805 are
++             * accepted and verified beaconing (a scan from a host sees
++             * the hotspot SSID on channel 149 / 5745 MHz).
+              */
++            for (int frequency : allowed5GFreqList) {
++                if (!isDfsFrequency(frequency) && frequency >= 5745) {
++                    return convertFrequencyToChannel(frequency);
++                }
++            }
++            /* Fall back to the first non-DFS entry for other domains. */
+             for (int frequency : allowed5GFreqList) {
+                 if (!isDfsFrequency(frequency)) {
+                     return convertFrequencyToChannel(frequency);

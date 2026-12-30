@@ -1725,3 +1725,48 @@ skip is insurance for other country codes.
 cm-14.1 had no wificond/vendor HAL support). With no SIM the country
 code is unknown and the dialog stays 2.4-only, which is correct for
 5 GHz regulatory rules.
+
+(Postscript: the fixed channel 36 turned out to be unusable for AP
+mode on this driver - see section 44, which moves the pick to the
+upper non-DFS sub-band.)
+
+## 44. Hotspot 5 GHz: channel 36 is no-IR on this driver - pick the upper sub-band (2026-12-30)
+
+**Symptom:** with the section-43 channel pick flashed, the 5 GHz
+hotspot became invisible to every client device: the toggle turned
+on and the framework reported the AP enabled, but the SSID appeared
+nowhere.
+
+**Root cause (measured):** hostapd refuses the configured channel:
+
+```
+hostapd: Channel 36 (primary) not allowed for AP mode
+hostapd: Configured channel (36) not found from the channel list of current mode IEEE 802.11a
+hostapd: Hardware does not support configured channel
+hostapd: Could not select hw_mode and channel. (-3)
+hostapd: AP-DISABLED
+```
+
+The MTK driver flags 5180-5240 MHz (channels 36-48) as
+no-initiating-radiation for AP mode on this unit (the country code is
+never actually delivered to the driver - "CountryCode: ID was not
+sent to driver" in dumpsys wifi, and cfg80211 stays on the world
+domain), while 5745-5805 MHz (149-161) are accepted. The section-43
+pick ("first non-DFS entry of the HAL list") therefore landed on
+channel 36 - refused by hostapd, so the hotspot never beaconed. Note
+that the HAL's AP-valid frequency list does include 5180, so the
+framework layer cannot see the no-IR flag at all.
+
+**Verification:** with the channel forced to 149 (apChannel=149
+written to /data/misc/wifi/softap.conf - a non-zero channel passes
+through the framework untouched), the AP came up for real:
+`hostapd_cli status` reported `state=ENABLED freq=5745`, and a scan
+from a host machine in the same room saw
+`AndroidAP_6258:149:5745 MHz:94:WPA2` - beacons actually on air.
+
+**Fix:**
+`patches/frameworks/opt/net/wifi/0002-nikel-prefer-upper-non-dfs-5ghz-subband.patch`:
+`chooseApChannel` (5 GHz) now prefers the first non-DFS entry
+>= 5745 MHz (the upper sub-band, AP-allowed on this driver and
+verified beaconing), falling back to the first non-DFS entry for
+other regulatory domains. 2.4 GHz behavior is untouched.

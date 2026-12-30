@@ -9,7 +9,7 @@ A daily-usable Android 8.1 for nikel, built on SHIFTPHONES' open
 MT6797 Oreo kernel, with nikel's own drivers ported on top.
 
 ## Notes
-if you want Google play services (Playstore, etc..) install <a href="https://opengapps.org/?arch=arm64&api=8.1">Open GApps</a> or <a href="https://mindthegapps.com/">MindTheGapps 8.1 arm64 instead</a> if not here's some alternative:<br>
+if you want Google play services (Playstore, etc..) install <a href="https://opengapps.org/?arch=arm64&api=8.1">Open GApps</a> or <a href="https://mindthegapps.com/">MindTheGapps 8.1 arm64 </a> (Recomended), if not here's some alternative:<br>
 Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this ROM, see [issue #3](https://github.com/CoreXGT/RedmiNote4-nikel-LineageOS15.1/issues/3).<br>
 <a href="https://f-droid.org/">F-Droid</a> is the app distribution ecosystem for Android where your user freedom comes first.<br>
 <a href="https://auroraoss.com/files">Aurora Store</a> The most popular Google Play alternative, free and Open Source interface, simple and secure.
@@ -49,7 +49,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | dual-SIM | ✅ | SIM 2 used to lose signal after every airplane-mode cycle until reboot; fixed with an init-triggered RIL restart on APM exit ([BUGFIXES §34](device_xiaomi_nikel/BUGFIXES.md)) |
 | Call | ❌ | never work since 7.1 |
 | USSD | ✅ |  |
-| Hotspot | ✅ | 2.4 + 5 GHz: the band picker was gated off by the unset AOSP dual-band flag, not by the Wi-Fi stack (a persisted 5 GHz band came up on channel 149-161 before any change) ([BUGFIXES §42](device_xiaomi_nikel/BUGFIXES.md)); 5 GHz picks a deterministic non-DFS channel ([BUGFIXES §43](device_xiaomi_nikel/BUGFIXES.md)) |
+| Hotspot | ✅ | 2.4 + 5 GHz: the band picker was gated off by the unset AOSP dual-band flag, not by the Wi-Fi stack (a persisted 5 GHz band came up on channel 149-161 before any change) ([BUGFIXES §42](device_xiaomi_nikel/BUGFIXES.md)); 5 GHz picks a deterministic non-DFS channel from the upper sub-band (>= 5745 MHz) - channel 36 is no-IR for AP mode on this driver ([BUGFIXES §43](device_xiaomi_nikel/BUGFIXES.md), [§44](device_xiaomi_nikel/BUGFIXES.md)) |
 | Miracast/Cast | ✅ | verified end-to-end against the Windows 11 "Wireless Display" sink: discovery, P2P, WFD session, H.264 720p30 + AAC, audio & video confirmed ([BUGFIXES §35](device_xiaomi_nikel/BUGFIXES.md)); real-TV test pending |
 | FM/AM Radio | ✅ | FM works end-to-end: in-tree FMRadio app + libfmjni built from source with app-side patches ([BUGFIXES §36](device_xiaomi_nikel/BUGFIXES.md)); verified power up, scan, seek, earphone + speaker output, favorites. AM not applicable (MT6631 is FM-only); RDS display/recording untested |
 | SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS |
@@ -64,7 +64,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | Fingerprint enroll + unlock (Goodix) | ✅ | works |
 | fingerprint survives reboots | ✅ |  |
 | Tap to wake | ❌ |  |
-| Bckup menu in setting | ⚠️ | it show nothing |
+| Bckup menu in setting | ⚠️ | it show nothing if you not install Google Play Services |
 | Front camera resolution | ⚠️ | it wrong but camera work |
 | Off-charging | ⚠️ | No charging animation: with the charger connected while powered off, the phone boots straight to Android (off-mode-charge=0); the PMIC still charges. See [BUGFIXES §24](device_xiaomi_nikel/BUGFIXES.md). |
 

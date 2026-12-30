@@ -179,6 +179,16 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V29)
+- 5 GHz hotspot: the section-43 channel pick (first non-DFS entry =
+  channel 36) made the hotspot invisible to all clients - the MTK
+  driver flags 5180-5240 as no-IR for AP mode, hostapd refuses to
+  start there ("Channel 36 (primary) not allowed for AP mode"), while
+  5745-5805 are accepted and actually beacon (verified with a
+  host-side scan: SSID at 5745 MHz, channel 149, signal 94). The pick
+  now prefers the upper non-DFS sub-band, >= 5745 MHz
+  (BUGFIXES 44).
+
 ## Status (V28)
 - 5 GHz hotspot unlocked: Settings offered only "2.4 GHz Band" (and
   silently rewrote a stored 5 GHz band back to 2.4 GHz) because the
