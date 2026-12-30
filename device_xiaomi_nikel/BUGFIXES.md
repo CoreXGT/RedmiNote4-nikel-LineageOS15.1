@@ -1541,3 +1541,79 @@ installs it as `/system/priv-app/FMRadio/FMRadio.apk`. `nikel_build.sh
 extract` applies patches 0001-0003 and the cfg fixup, copies the new
 prebuilt kernel, and the kernel overlay applies 0026. Run `extract`
 then `build`; no separate APK install is needed.
+
+## 40. ROM build failed: recovery.img too large (2026-12-30)
+
+**Symptom:** `mka bacon` stopped with
+`error: recovery.img too large (17123328 > [17301504 - 270336])`.
+
+**Root cause (all numbers measured):**
+- The recovery partition is 16777216 bytes (blockdev on the device). The
+  build's check multiplies by 33/32 (`image-size-from-data-size`, hence
+  the 17301504 in the message) and subtracts a 270336-byte reserve, so
+  the image budget is 17031168 bytes.
+- recovery.img is the prebuilt kernel + the recovery ramdisk (8359841
+  bytes; boot/recovery ramdisks were byte-identical between builds, so
+  only the kernel matters).
+- The 20261229 build used the 20261226 kernel (8658313 bytes) and its
+  recovery.img was 17021568 - 9.6 KB under the budget, already with a
+  "approaching size limit" warning.
+- The Goodix GT915L second-source touch driver (kernel patch 0025, +
+  102 KB, required: the maintainer's unit has the GT915L) made every
+  later kernel ~8.76 MB (the FM kernel is 8759446). recovery.img grew
+  to 17123328, 92 KB over the budget, and the build stopped.
+- The image is also 346 KB bigger than the raw partition, so even a
+  relaxed check would not make it flashable.
+
+**Fix:** the ROM zip never writes the recovery partition anyway - the
+updater-script only patches system and flashes boot.img and the logo
+(see releasetools.py), and TWRP stays installed on the partition. The
+artifact was dead weight, so `BoardConfig.mk` now sets
+`TARGET_NO_RECOVERY := true` and the build no longer produces it. To
+build a Lineage recovery again, remove that line; the image then has to
+be slimmed by ~1 MB first (the recovery ramdisk ships unstripped
+binaries: sbin/recovery 3.8 MB, sbin/adbd 1.7 MB, sbin/minivold 1.7 MB,
+sbin/toybox_static 1.4 MB).
+
+## 41. Rear camera: every photo in the AOSP Camera2 app waited 10 s (MTK HAL v1 precapture deadlock) (2026-12-30)
+
+**Symptom:** with the in-tree `com.android.camera2`, every rear-camera
+photo took ~10.5 s from shutter to saved file; the front camera was
+fast. The third-party camera the maintainer uses was ~1.4 s.
+
+**Measurement (logcat, HAL tags MtkCam/mtkcam-dev1/aaa_state_mgr):**
+- Camera2, rear, 6 shots: `takePicture` always ended in
+  `ASSERT("CRDISPATCH_KEY:MtkCam: precapture timeout")` after exactly
+  10.00 s, then the ZSD capture ran anyway (~0.5 s more).
+- Camera2, rear, tap-to-focus first (AF completes, focus callback
+  delivered), then shutter: same 10 s timeout. A completed AF does not
+  help.
+- Third-party app, rear: `takePicture` runs a full AF sweep inside the
+  call (`StateCameraPreview -> StateAF -> StatePrecapture`,
+  0.7-1.5 s), then the capture passes in ~0.2 s. Total 1.4-1.5 s
+  (13 MP JPEG encode ~0.5 s included).
+- Front camera (fixed focus, no motor): AF is a no-op (36 ms), capture
+  0.8-1.0 s total.
+
+**Root cause:** Camera2 defaults to `continuous-picture` focus
+(`pref_camera_focusmode_default` in res/values/strings.xml), so
+continuous AF is scanning during preview. The MT6631-era MTK HAL v1
+(`StreamingProcessor::preCapture`, vendor blob) decides "no AF needed
+for this capture" (timeout dump: `needAF:0 ... withAE:1 withAF:1
+check:0`) and then waits for an AF completion that continuous AF never
+emits - CAF never "finishes". The wait hits the hard-coded 10 s
+timeout, and only then does the ZSD capture run. In single-shot
+(`auto`) mode the HAL always runs its own AF sweep inside takePicture,
+and the precapture gate is satisfied by that sweep - no deadlock.
+(Side note: the flash manager also logs `EngTab is wrong!` calibration
+errors; unrelated with flash off. The front camera in Camera2 has a
+separate issue: its shutter button stays disabled - not solved here.)
+
+**Fix:** `patches/packages/apps/Camera2/0001-nikel-single-shot-focus-default.patch`
+changes the app's default focus mode to single-shot `auto` (both
+`pref_camera_focusmode_default` and the
+`pref_camera_focusmode_default_array` fallback list). Preview no
+longer auto-focuses continuously; every shot runs one AF sweep and
+then captures (~1.4-2 s, like the third-party app). The camera app has
+no focus-mode picker, so nothing can store the old setting back; a
+dirty flash keeps no stale preference (the key was never written).

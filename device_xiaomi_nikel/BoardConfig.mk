@@ -114,6 +114,19 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 # Recovery (Lineage recovery; TWRP stays installed separately)
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/fstab.mt6797
 TARGET_RECOVERY_PIXEL_FORMAT := "RGBA_8888"
+# Do not build recovery.img. The ROM zip never writes the recovery partition
+# (the updater-script flashes system, boot and the logo only; TWRP stays on
+# the partition - see releasetools.py), so the image is a build-graph
+# artifact nobody uses. It was already at 17021568 bytes, 9.6 KB under its
+# 17031168-byte budget (16 MiB partition, x33/32 headroom, 270336 reserve)
+# with the 20261226 kernel; the Goodix GT915L second-source driver
+# (+102 KB, kernel patch 0025, required for this unit's touch) and the FM
+# kernel built on top of it pushed it to 17123328, and "recovery.img too
+# large" broke the ROM build (BUGFIXES section 40). Remove this line to
+# build a Lineage recovery again; it then has to be slimmed by ~1 MB to
+# fit (its ramdisk ships unstripped binaries: adbd 1.7 MB, minivold
+# 1.7 MB, sbin/recovery 3.8 MB).
+TARGET_NO_RECOVERY := true
 
 # SELinux: empty device policy for now (permissive bring-up)
 BOARD_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
