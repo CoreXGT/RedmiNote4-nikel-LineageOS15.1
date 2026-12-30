@@ -68,6 +68,18 @@
     </string-array>
 
     <!--
+        The WiFi chipset (MT6632) is dual band. Settings gates the hotspot
+        "Select AP Band" spinner behind this flag (AOSP default is false):
+        without it the dialog offers only "2.4 GHz Band" and also forces a
+        stored 5 GHz band back to 2.4 GHz - even though the whole 5 GHz
+        soft AP path works (verified with a persisted 5 GHz band: AP-ENABLED
+        on channel 149-161, ap0 up, tethering running). The dialog still
+        requires a known country code (SIM) for the 5 GHz option, which is
+        correct. See BUGFIXES section 42.
+    -->
+    <bool name="config_wifi_dual_band_support">true</bool>
+
+    <!--
         3.5 mm audio jack: ACCDET reports SW_HEADPHONE_INSERT and
         SW_MICROPHONE_INSERT as input switch events on the ACCDET input
         device, not through a switch-class h2w node. Without this flag

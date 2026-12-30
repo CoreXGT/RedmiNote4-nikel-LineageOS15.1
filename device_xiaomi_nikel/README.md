@@ -179,6 +179,16 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V28)
+- 5 GHz hotspot unlocked: Settings offered only "2.4 GHz Band" (and
+  silently rewrote a stored 5 GHz band back to 2.4 GHz) because the
+  AOSP default `config_wifi_dual_band_support` - the resource behind
+  `WifiManager.isDualBandSupported()` and the band picker - was never
+  set in the device overlay. The overlay now sets it. Nothing else
+  was broken: with a persisted 5 GHz band the ROM already brought the
+  AP up on channel 149-161 (AP-ENABLED, hostapd_cli state=ENABLED,
+  ap0 up with 192.168.43.1/24, tethering running) (BUGFIXES 42).
+
 ## Status (V27)
 - ROM build unblocked: the unused recovery.img (the ROM zip only flashes
   system, boot and the logo; TWRP stays on the partition) kept failing

@@ -49,7 +49,7 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | dual-SIM | ✅ | SIM 2 used to lose signal after every airplane-mode cycle until reboot; fixed with an init-triggered RIL restart on APM exit ([BUGFIXES §34](device_xiaomi_nikel/BUGFIXES.md)) |
 | Call | ❌ | never work since 7.1 |
 | USSD | ✅ |  |
-| Hotspot | ⚠️ | 2.4 Ghz only, 5 Ghz not working yet |
+| Hotspot | ✅ | 2.4 + 5 GHz: the band picker was gated off by the unset AOSP dual-band flag, not by the Wi-Fi stack (a persisted 5 GHz band came up on channel 149-161 before any change) ([BUGFIXES §42](device_xiaomi_nikel/BUGFIXES.md)) |
 | Miracast/Cast | ✅ | verified end-to-end against the Windows 11 "Wireless Display" sink: discovery, P2P, WFD session, H.264 720p30 + AAC, audio & video confirmed ([BUGFIXES §35](device_xiaomi_nikel/BUGFIXES.md)); real-TV test pending |
 | FM/AM Radio | ✅ | FM works end-to-end: in-tree FMRadio app + libfmjni built from source with app-side patches ([BUGFIXES §36](device_xiaomi_nikel/BUGFIXES.md)); verified power up, scan, seek, earphone + speaker output, favorites. AM not applicable (MT6631 is FM-only); RDS display/recording untested |
 | SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS |

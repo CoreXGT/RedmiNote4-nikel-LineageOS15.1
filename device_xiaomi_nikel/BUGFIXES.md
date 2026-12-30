@@ -1633,3 +1633,60 @@ longer auto-focuses continuously; every shot runs one AF sweep and
 then captures (~1.4-2 s, like the third-party app). The camera app has
 no focus-mode picker, so nothing can store the old setting back; a
 dirty flash keeps no stale preference (the key was never written).
+
+## 42. Hotspot: the 5 GHz band was not selectable in Settings (2026-12-30)
+
+**Symptom:** the hotspot setup dialog's "Select AP Band" spinner
+offered only "2.4 GHz Band" (top-level README: "5 GHz not working
+yet"). An LOS 14.1 tree for this device had 5 GHz working before, with
+fixes that looked unrelated to 15.1 (see "Why the 14.1 fixes do not
+carry over" below).
+
+**Root cause (measured on the phone):** Settings gates the band picker
+on `WifiManager.isDualBandSupported()`, which is just the
+`config_wifi_dual_band_support` resource - AOSP defaults it to false
+and the device overlay never set it. Two consequences:
+
+1. `WifiApDialog` (Settings > Hotspot & tethering > "Set up Wi-Fi
+   hotspot") logs `WifiApDialog: Device do not support 5GHz  forbid
+   5GHz`, loads the `wifi_ap_band_config_2G_only` array and shows a
+   single-entry spinner. The country code was present ("ID", from the
+   SIM) - only the resource half of the gate was failing.
+2. The dialog constructor also overwrites a stored 5 GHz band with 0
+   and re-saves it, so a 5 GHz choice could not even survive a
+   round-trip.
+
+The Wi-Fi stack itself was fine. With a persisted 5 GHz band (apBand=1
+written to /data/misc/wifi/softap.conf as a test), the ROM brought the
+AP up on 5 GHz immediately: `SoftApManager: Soft AP is ready for use`,
+`hostapd: ap0: AP-ENABLED`, `hostapd_cli status` reporting
+`state=ENABLED freq=5805` (channel 161; repeated starts picked
+5745/5785/5805 MHz - all non-DFS), `ap0` up with 192.168.43.1/24 and
+tethering running. All deeper 15.1 paths work: the vendor
+`android.hardware.wifi@1.0-service` creates the AP iface,
+`WifiNative.getChannelsForBand(5 GHz)` returns the AP-valid frequency
+list for the active country code, and `setCountryCodeHal` succeeds -
+the gates that needed patching on cm-14.1 (missing HAL channel list,
+country-code abort) never fire on 15.1.
+
+**Fix:** `overlay/frameworks/base/core/res/res/values/config.xml` now
+sets `config_wifi_dual_band_support=true` (the MT6632 is dual band).
+The dialog then offers "5.0 GHz Band"; it still requires a known
+country code (SIM present), which is correct for 5 GHz regulatory
+rules.
+
+**Why the 14.1 fixes do not carry over:** cm-14.1 had no wificond and
+an MTK HAL without channel-list/country-code support, so that tree
+patched netd (hostapd ctrl socket path, `interface=ap0`, rpfilter
+non-fatal) and frameworks/opt/net/wifi (fixed channel 36, no
+country-code abort). On 15.1 the framework writes hostapd.conf itself
+(`interface=ap0`, `driver=nl80211`, via wificond's `IApInterface`)
+and starts the vendor hostapd, the vendor HAL supplies the channel
+list, and tethering works without the netd patches (2.4 GHz hotspot
+has been in daily use). Only the resource gate was missing.
+
+**Verification after flashing:** Settings > Network & internet >
+Hotspot & tethering > Set up Wi-Fi hotspot > "Select AP Band" > "5.0
+GHz Band" > Save; toggle the hotspot on and connect a client device.
+`hostapd_cli -i ap0 -p /data/misc/wifi/hostapd/ctrl status` should
+report `state=ENABLED` with a 5745-5805 MHz freq (ID SIM).
