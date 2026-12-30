@@ -1770,3 +1770,56 @@ from a host machine in the same room saw
 >= 5745 MHz (the upper sub-band, AP-allowed on this driver and
 verified beaconing), falling back to the first non-DFS entry for
 other regulatory domains. 2.4 GHz behavior is untouched.
+
+## 46. Hotspot 5 GHz: country-aware framework guard, fall back to 2.4 GHz (2026-12-30)
+
+**Symptom:** after changing the hotspot password in Settings, the 5 GHz
+hotspot disappeared again. Changing the password made Settings rewrite
+`/data/misc/wifi/softap.conf` with `apChannel=0` (auto); the flashed
+ROM still had only patch 0001, whose pick was channel 36, and hostapd
+refused it again (`Channel 36 (primary) not allowed for AP mode` ->
+`AP-DISABLED`). Patch 0002 already fixes the channel pick for this
+driver, but it is not the whole regulatory story: this ROM never
+delivers the country code to the driver (`CountryCode: ID was not sent
+to driver`, world regdomain), so the vendor HAL's AP-valid frequency
+list is not filtered by the user's actual country either. In a country
+that does not allow 5745-5805 MHz, patch 0002 would still prefer that
+band; if the HAL list did exclude it, the old fallback could pick
+channel 36 (no-IR for AP on this driver) instead of a working band.
+
+**Fix:**
+`patches/frameworks/opt/net/wifi/0003-nikel-country-aware-upper-5ghz-fallback.patch`:
+
+- `ApConfigUtil.updateApChannelConfig()` now validates the upper 5 GHz
+  sub-band against the current country code using a static table
+  generated from wireless-regdb 2026.05.30 (ISO alpha-2 country ->
+  usable 20 MHz channels 149/153/157/161/165; a range must fit a
+  channel and must not carry NO-IR or DFS; NO-OUTDOOR counts as usable
+  for the indoor-hotspot case). Both automatic channel selection and
+  an explicitly stored channel are checked.
+- If the country code is missing/unknown, the country allows no upper
+  channel, or the HAL reports no usable upper channel, the AP falls
+  back to a 2.4 GHz channel instead of emitting in a forbidden band.
+  It never falls back to the lower 5 GHz sub-band (channel 36 is no-IR
+  for AP mode on this driver).
+- `SoftApManager.startSoftAp()` checks `localConfig.apBand` (not the
+  original user config) when `setCountryCodeHal()` fails, so a safe
+  2.4 GHz fallback is not rejected because the saved preference still
+  says 5 GHz.
+
+**What this does and does not guarantee:** this is a framework-level
+safety net for AP channel selection: in countries with no allowed upper
+5 GHz channel (e.g. Japan) the hotspot comes up on 2.4 GHz instead of
+the forbidden band. It does not make the MTK driver's regulatory domain
+(transmit power, DFS/radar rules in station mode, country-code
+propagation) correct - that would need the vendor HAL/driver to accept
+and apply the country code. The static table also has to be refreshed
+if wireless-regdb changes, and the Settings dialog may keep showing
+the saved 5 GHz band while the running hotspot is the 2.4 GHz fallback.
+
+**Verification:** `ApConfigUtil` compiled against minimal stubs and
+passed logic checks for ID (149 only, never 165), US, JP/unknown/null
+country (2.4 GHz fallback), explicit forbidden channel 165 in ID,
+explicit allowed channel 149, KE (149-153 only), HAL list without an
+allowed channel, HAL list unsupported, and the unchanged 2.4 GHz path.
+Patch applies cleanly on top of 0001+0002 and reverses cleanly.

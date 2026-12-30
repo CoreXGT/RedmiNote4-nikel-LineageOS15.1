@@ -179,6 +179,14 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V30)
+- Hotspot 5 GHz is now guarded by a framework regulatory check: the
+  upper-band channel is validated against the current country's
+  wireless-regdb rules; an unknown/disallowed country or no usable
+  upper channel falls back to 2.4 GHz instead of transmitting in a
+  forbidden band (BUGFIXES 46). The lower 5 GHz sub-band is never
+  chosen (channel 36 is no-IR for AP mode on this driver).
+
 ## Status (V29)
 - 5 GHz hotspot: the section-43 channel pick (first non-DFS entry =
   channel 36) made the hotspot invisible to all clients - the MTK

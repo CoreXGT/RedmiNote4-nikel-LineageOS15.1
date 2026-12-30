@@ -54,3 +54,15 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   (accepted and verified beaconing - a host-side scan sees the SSID at
   5745 MHz, channel 149), falling back to the first non-DFS entry for
   other domains. See BUGFIXES section 44.
+- `frameworks/opt/net/wifi/0003-nikel-country-aware-upper-5ghz-fallback.patch`:
+  framework regulatory guard for the upper 5 GHz band. Because this
+  ROM never sends the country code to the driver, the HAL's AP-valid
+  frequency list is not filtered by the user's country. The patch
+  carries a table generated from wireless-regdb 2026.05.30 and only
+  picks (or accepts) upper-band channels 149-165 that fit inside a
+  non-NO-IR, non-DFS regulatory range for the current country. Missing
+  or unknown country, or no usable upper channel, falls back to 2.4 GHz
+  instead of emitting on a forbidden band; it never falls back to the
+  no-IR lower 5 GHz sub-band. `SoftApManager` uses the resolved
+  `localConfig.apBand` for its country-code failure gate. See BUGFIXES
+  section 46.

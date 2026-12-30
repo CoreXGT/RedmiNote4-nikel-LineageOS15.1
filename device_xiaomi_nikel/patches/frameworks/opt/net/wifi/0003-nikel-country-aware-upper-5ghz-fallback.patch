@@ -1,0 +1,250 @@
+diff --git a/service/java/com/android/server/wifi/SoftApManager.java b/service/java/com/android/server/wifi/SoftApManager.java
+index d4a1ea5..9b46882 100644
+--- a/service/java/com/android/server/wifi/SoftApManager.java
++++ b/service/java/com/android/server/wifi/SoftApManager.java
+@@ -152,7 +152,7 @@ public class SoftApManager implements ActiveModeManager {
+             // Country code is mandatory for 5GHz band, return an error if failed to set
+             // country code when AP is configured for 5GHz band.
+             if (!mWifiNative.setCountryCodeHal(mCountryCode.toUpperCase(Locale.ROOT))
+-                    && config.apBand == WifiConfiguration.AP_BAND_5GHZ) {
++                    && localConfig.apBand == WifiConfiguration.AP_BAND_5GHZ) {
+                 Log.e(TAG, "Failed to set country code, required for setting up "
+                         + "soft ap in 5GHz");
+                 return ERROR_GENERIC;
+diff --git a/service/java/com/android/server/wifi/util/ApConfigUtil.java b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+index e384450..b567884 100644
+--- a/service/java/com/android/server/wifi/util/ApConfigUtil.java
++++ b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+@@ -23,6 +23,9 @@ import android.util.Log;
+ import com.android.server.wifi.WifiNative;
+ 
+ import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.Locale;
++import java.util.Map;
+ import java.util.Random;
+ 
+ /**
+@@ -72,6 +75,137 @@ public class ApConfigUtil {
+         return frequency >= 5260 && frequency <= 5720;
+     }
+ 
++
++    /*
++     * nikel: framework regulatory guard for the upper 5 GHz band.
++     *
++     * The MTK driver on this device never receives the country code
++     * ("CountryCode: ID was not sent to driver"), so the vendor HAL's
++     * AP-valid frequency list cannot be trusted to be filtered by the
++     * current regulatory domain. This table is generated from
++     * wireless-regdb 2026.05.30 (db.txt): for each country it records
++     * which 20 MHz channels of the upper sub-band (149=5745 MHz,
++     * 153=5765, 157=5785, 161=5805, 165=5825) fit inside a regulatory
++     * range without NO-IR or DFS (NO-OUTDOOR is treated as usable for
++     * an indoor hotspot). Unknown/absent countries allow nothing and
++     * fall back to 2.4 GHz. See BUGFIXES section 46.
++     */
++    private static final int UPPER_5G_MASK_149_165 = 0x1f;
++    private static final int UPPER_5G_MASK_149_161 = 0x0f;
++    private static final int UPPER_5G_MASK_149_153 = 0x03;
++
++    private static final String[] UPPER_5G_149_165_COUNTRIES = {
++            "AD", "AE", "AL", "AR", "AS", "AT", "AU", "BA",
++            "BB", "BD", "BE", "BF", "BG", "BH", "BM", "BN",
++            "BO", "BR", "BS", "BZ", "CA", "CF", "CH", "CI",
++            "CL", "CN", "CO", "CR", "CU", "CX", "CY", "CZ",
++            "DE", "DK", "DM", "DO", "EC", "EE", "ES", "FI",
++            "FM", "FR", "GB", "GD", "GH", "GR", "GT", "GU",
++            "GY", "HK", "HN", "HR", "HT", "HU", "IE", "IL",
++            "IN", "IR", "IS", "IT", "JM", "JO", "KR", "KY",
++            "KZ", "LB", "LI", "LK", "LT", "LU", "LV", "MC",
++            "MD", "ME", "MH", "MK", "MN", "MO", "MP", "MT",
++            "MU", "MV", "MX", "MY", "NG", "NI", "NL", "NO",
++            "NP", "NZ", "PA", "PE", "PG", "PH", "PK", "PL",
++            "PR", "PT", "PW", "PY", "RO", "RS", "RU", "RW",
++            "SE", "SG", "SI", "SK", "SN", "SV", "TC", "TH",
++            "TR", "TT", "TW", "TZ", "UA", "UG", "US", "UY",
++            "VE", "VI", "VN", "VU",
++    };
++
++    private static final String[] UPPER_5G_149_161_COUNTRIES = {
++            "ID", "KN", "KP", "LC",
++    };
++
++    private static final String[] UPPER_5G_149_153_COUNTRIES = {
++            "KE",
++    };
++
++    private static final Map<String, Integer> UPPER_5G_COUNTRY_MASKS = new HashMap<>();
++    static {
++        for (String country : UPPER_5G_149_165_COUNTRIES) {
++            UPPER_5G_COUNTRY_MASKS.put(country, UPPER_5G_MASK_149_165);
++        }
++        for (String country : UPPER_5G_149_161_COUNTRIES) {
++            UPPER_5G_COUNTRY_MASKS.put(country, UPPER_5G_MASK_149_161);
++        }
++        for (String country : UPPER_5G_149_153_COUNTRIES) {
++            UPPER_5G_COUNTRY_MASKS.put(country, UPPER_5G_MASK_149_153);
++        }
++    }
++
++    /**
++     * Return the upper 5 GHz channel mask allowed for a country code.
++     * @param countryCode ISO 3166 alpha-2 country code (may be null)
++     * @return bitmask of allowed 20 MHz channels (bit 0 = 149 .. bit 4 = 165),
++     *         0 if the country code is unknown or allows no upper-band channel
++     */
++    private static int getUpper5GCountryMask(String countryCode) {
++        if (countryCode == null) {
++            return 0;
++        }
++        String cc = countryCode.trim().toUpperCase(Locale.ROOT);
++        if (cc.length() != 2) {
++            return 0;
++        }
++        Integer mask = UPPER_5G_COUNTRY_MASKS.get(cc);
++        return mask == null ? 0 : mask;
++    }
++
++    /**
++     * Whether a 20 MHz upper-band channel is allowed by the country mask.
++     */
++    private static boolean isAllowedUpper5GChannel(int channel, int countryMask) {
++        if (countryMask == 0 || channel < 149 || channel > 165
++                || ((channel - 149) % 4) != 0) {
++            return false;
++        }
++        return (countryMask & (1 << ((channel - 149) / 4))) != 0;
++    }
++
++    /**
++     * Pick the first frequency in the HAL's AP-valid list that is both
++     * non-DFS and allowed in the current country's upper sub-band.
++     */
++    private static int chooseUpper5GChannel(int countryMask, int[] allowed5GFreqList) {
++        if (allowed5GFreqList == null) {
++            return -1;
++        }
++        for (int frequency : allowed5GFreqList) {
++            if (isDfsFrequency(frequency)) {
++                continue;
++            }
++            int channel = convertFrequencyToChannel(frequency);
++            if (isAllowedUpper5GChannel(channel, countryMask)) {
++                return channel;
++            }
++        }
++        return -1;
++    }
++
++    /**
++     * First upper-band channel allowed for the country, used when the
++     * HAL does not support reporting per-band channel lists.
++     */
++    private static int firstAllowedUpper5GChannel(int countryMask) {
++        for (int channel = 149; channel <= 165; channel += 4) {
++            if (isAllowedUpper5GChannel(channel, countryMask)) {
++                return channel;
++            }
++        }
++        return -1;
++    }
++
++    /**
++     * Switch a 5 GHz AP configuration to a safe 2.4 GHz channel.
++     */
++    private static void fallbackTo2GHz(WifiConfiguration config,
++                                       ArrayList<Integer> allowed2GChannels) {
++        config.apBand = WifiConfiguration.AP_BAND_2GHZ;
++        config.apChannel = chooseApChannel(
++                WifiConfiguration.AP_BAND_2GHZ, allowed2GChannels, null);
++    }
++
+     /**
+      * Return a channel number for AP setup based on the frequency band.
+      * @param apBand 0 for 2GHz, 1 for 5GHz
+@@ -153,38 +287,57 @@ public class ApConfigUtil {
+             return SUCCESS;
+         }
+ 
+-        /* Country code is mandatory for 5GHz band. */
+-        if (config.apBand == WifiConfiguration.AP_BAND_5GHZ
+-                && countryCode == null) {
+-            Log.e(TAG, "5GHz band is not allowed without country code");
+-            return ERROR_GENERIC;
++        if (config.apBand == WifiConfiguration.AP_BAND_5GHZ) {
++            /*
++             * nikel: keep the framework on the right side of local
++             * regulation even though the MTK driver never receives the
++             * country code. Only channels in the upper sub-band that
++             * wireless-regdb allows for the current country are used;
++             * if the country is unknown or allows none of them, fall
++             * back to 2.4 GHz instead of emitting on a forbidden
++             * channel (or on the no-IR lower sub-band, which hostapd
++             * rejects on this driver anyway).
++             */
++            int countryMask = getUpper5GCountryMask(countryCode);
++            if (countryMask == 0) {
++                Log.w(TAG, "Upper 5GHz band not allowed for country code "
++                        + countryCode + "; falling back to 2.4GHz");
++                fallbackTo2GHz(config, allowed2GChannels);
++                return SUCCESS;
++            }
++            if (config.apChannel != 0) {
++                if (!isAllowedUpper5GChannel(config.apChannel, countryMask)) {
++                    Log.w(TAG, "5GHz channel " + config.apChannel
++                            + " not allowed for country code " + countryCode
++                            + "; falling back to 2.4GHz");
++                    fallbackTo2GHz(config, allowed2GChannels);
++                }
++                return SUCCESS;
++            }
++            int[] allowed5GFreqList =
++                    wifiNative.getChannelsForBand(WifiScanner.WIFI_BAND_5_GHZ);
++            int channel = chooseUpper5GChannel(countryMask, allowed5GFreqList);
++            if (channel != -1) {
++                config.apChannel = channel;
++                return SUCCESS;
++            }
++            if (!wifiNative.isGetChannelsForBandSupported()) {
++                channel = firstAllowedUpper5GChannel(countryMask);
++                if (channel != -1) {
++                    config.apChannel = channel;
++                    return SUCCESS;
++                }
++            }
++            Log.w(TAG, "No allowed upper 5GHz channel for country code "
++                    + countryCode + "; falling back to 2.4GHz");
++            fallbackTo2GHz(config, allowed2GChannels);
++            return SUCCESS;
+         }
+ 
+         /* Select a channel if it is not specified. */
+         if (config.apChannel == 0) {
+             config.apChannel = chooseApChannel(
+-                    config.apBand, allowed2GChannels,
+-                    wifiNative.getChannelsForBand(WifiScanner.WIFI_BAND_5_GHZ));
+-            if (config.apChannel == -1) {
+-                if (wifiNative.isGetChannelsForBandSupported()) {
+-                    /* We're not able to get channel when it is supported by HAL. */
+-                    Log.e(TAG, "Failed to get available channel.");
+-                    return ERROR_NO_CHANNEL;
+-                }
+-
+-                /*
+-                 * nikel: the HAL provides no channel list. Keep the user's
+-                 * 5 GHz band choice instead of silently forcing the
+-                 * hotspot back to 2.4 GHz; use the fixed non-DFS channel
+-                 * for it.
+-                 */
+-                if (config.apBand == WifiConfiguration.AP_BAND_5GHZ) {
+-                    config.apChannel = DEFAULT_AP_CHANNEL_5G;
+-                } else {
+-                    config.apBand = DEFAULT_AP_BAND;
+-                    config.apChannel = DEFAULT_AP_CHANNEL;
+-                }
+-            }
++                    WifiConfiguration.AP_BAND_2GHZ, allowed2GChannels, null);
+         }
+ 
+         return SUCCESS;
