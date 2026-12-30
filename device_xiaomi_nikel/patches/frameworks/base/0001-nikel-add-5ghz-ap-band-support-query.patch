@@ -1,0 +1,38 @@
+diff --git a/wifi/java/android/net/wifi/IWifiManager.aidl b/wifi/java/android/net/wifi/IWifiManager.aidl
+index a3a1054..2549168 100644
+--- a/wifi/java/android/net/wifi/IWifiManager.aidl
++++ b/wifi/java/android/net/wifi/IWifiManager.aidl
+@@ -184,5 +184,7 @@ interface IWifiManager
+     void restoreBackupData(in byte[] data);
+ 
+     void restoreSupplicantBackupData(in byte[] supplicantData, in byte[] ipConfigData);
++
++    boolean is5GHzApBandSupported();
+ }
+ 
+diff --git a/wifi/java/android/net/wifi/WifiManager.java b/wifi/java/android/net/wifi/WifiManager.java
+index 9c8ea88..26d2915 100644
+--- a/wifi/java/android/net/wifi/WifiManager.java
++++ b/wifi/java/android/net/wifi/WifiManager.java
+@@ -1752,6 +1752,21 @@ public class WifiManager {
+         }
+     }
+ 
++    /**
++     * nikel: check if the 5 GHz band is supported for the soft AP in the
++     * current regulatory domain (dual-band hardware and a country that
++     * allows the upper 5 GHz sub-band).
++     * @return {@code true} if the 5 GHz AP band can be offered, {@code false} otherwise.
++     * @hide
++     */
++    public boolean is5GHzApBandSupported() {
++        try {
++            return mService.is5GHzApBandSupported();
++        } catch (RemoteException e) {
++            throw e.rethrowFromSystemServer();
++        }
++    }
++
+     /**
+      * Return the DHCP-assigned addresses from the last successful DHCP request,
+      * if any.

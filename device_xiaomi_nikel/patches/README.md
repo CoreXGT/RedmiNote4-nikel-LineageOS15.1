@@ -66,3 +66,16 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   no-IR lower 5 GHz sub-band. `SoftApManager` uses the resolved
   `localConfig.apBand` for its country-code failure gate. See BUGFIXES
   section 46.
+- `frameworks/base/0001-nikel-add-5ghz-ap-band-support-query.patch`:
+  adds the hidden `WifiManager.is5GHzApBandSupported()` and its
+  `IWifiManager` AIDL method so Settings can query whether the soft AP
+  may offer the upper 5 GHz band in the current regulatory domain. See
+  BUGFIXES section 47.
+- `frameworks/opt/net/wifi/0004-nikel-expose-upper-5ghz-support-query.patch`:
+  exposes `ApConfigUtil.isUpper5GBandAllowed()` from the country table
+  and implements `WifiServiceImpl.is5GHzApBandSupported()` by combining
+  the dual-band resource with the country check. See BUGFIXES section 47.
+- `packages/apps/Settings/0001-nikel-hide-unsupported-5ghz-hotspot-band.patch`:
+  hides the band row in `WifiApDialog` and the band preference in
+  `WifiTetherApBandPreferenceController` when 5 GHz is unsupported, and
+  keeps the saved band on 2.4 GHz. See BUGFIXES section 47.

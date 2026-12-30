@@ -179,6 +179,13 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V31)
+- The hotspot 5 GHz band choice is now hidden when the current country
+  does not allow the upper 5 GHz sub-band (or the country code is
+  unknown), instead of showing 5 GHz while the framework falls back to
+  2.4 GHz. Supported countries (e.g. Indonesia) still show the picker
+  (BUGFIXES 47).
+
 ## Status (V30)
 - Hotspot 5 GHz is now guarded by a framework regulatory check: the
   upper-band channel is validated against the current country's

@@ -1823,3 +1823,38 @@ country (2.4 GHz fallback), explicit forbidden channel 165 in ID,
 explicit allowed channel 149, KE (149-153 only), HAL list without an
 allowed channel, HAL list unsupported, and the unchanged 2.4 GHz path.
 Patch applies cleanly on top of 0001+0002 and reverses cleanly.
+
+## 47. Hotspot: hide the 5 GHz band choice when the country does not support it (2026-12-30)
+
+**Symptom:** after section 46, Settings still offered the 5 GHz band in
+countries where the framework now refuses to use it (for example Japan,
+or when the country code is missing/unknown). Picking 5 GHz then
+silently came up on 2.4 GHz in the background, so the saved choice and
+the running hotspot disagreed.
+
+**Fix:** hide the 5 GHz choice when the regulatory/device check says it
+is unavailable:
+
+- `frameworks/opt/net/wifi/0004-nikel-expose-upper-5ghz-support-query.patch`:
+  `ApConfigUtil.isUpper5GBandAllowed()` exposes the country table result
+  and `WifiServiceImpl.is5GHzApBandSupported()` combines it with the
+  `config_wifi_dual_band_support` resource.
+- `frameworks/base/0001-nikel-add-5ghz-ap-band-support-query.patch`:
+  adds the hidden `WifiManager.is5GHzApBandSupported()` / `IWifiManager`
+  AIDL method for Settings.
+- `packages/apps/Settings/0001-nikel-hide-unsupported-5ghz-hotspot-band.patch`:
+  `WifiApDialog` hides the band section (`R.id.wifi_ap_band_section`)
+  and forces the saved config to 2.4 GHz when unsupported;
+  `WifiTetherApBandPreferenceController` hides its band preference
+  instead of showing it disabled.
+
+In a supported country (e.g. Indonesia, channel 149-161) the band
+picker stays visible as before. In an unsupported country (e.g. Japan)
+or with an unknown/null country code the 5 GHz option is gone and the
+hotspot uses 2.4 GHz.
+
+**Verification:** patch sequence 0001-0004 applied/reversed cleanly on
+fresh `frameworks/opt/net/wifi`, `frameworks/base`, and
+`packages/apps/Settings` snapshots; `ApConfigUtil.isUpper5GBandAllowed`
+returned true for ID/id/US/KE and false for JP/unknown/empty/null.
+Runtime verification on the phone awaits the VM build/flash.

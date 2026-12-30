@@ -1,0 +1,54 @@
+diff --git a/service/java/com/android/server/wifi/WifiServiceImpl.java b/service/java/com/android/server/wifi/WifiServiceImpl.java
+index be22dee..b2642a9 100644
+--- a/service/java/com/android/server/wifi/WifiServiceImpl.java
++++ b/service/java/com/android/server/wifi/WifiServiceImpl.java
+@@ -107,6 +107,7 @@ import com.android.internal.telephony.PhoneConstants;
+ import com.android.internal.telephony.TelephonyIntents;
+ import com.android.internal.util.AsyncChannel;
+ import com.android.server.wifi.hotspot2.PasspointProvider;
++import com.android.server.wifi.util.ApConfigUtil;
+ import com.android.server.wifi.util.WifiHandler;
+ import com.android.server.wifi.util.WifiPermissionsUtil;
+ 
+@@ -1965,6 +1966,21 @@ public class WifiServiceImpl extends IWifiManager.Stub {
+                 com.android.internal.R.bool.config_wifi_dual_band_support);
+     }
+ 
++    /**
++     * nikel: whether the soft AP may offer the 5 GHz band in the current
++     * regulatory domain (the same country-table guard ApConfigUtil uses
++     * when choosing the AP channel).
++     */
++    @Override
++    public boolean is5GHzApBandSupported() {
++        mLog.info("is5GHzApBandSupported uid=%").c(Binder.getCallingUid()).flush();
++        if (!mContext.getResources().getBoolean(
++                com.android.internal.R.bool.config_wifi_dual_band_support)) {
++            return false;
++        }
++        return ApConfigUtil.isUpper5GBandAllowed(mCountryCode.getCountryCode());
++    }
++
+     /**
+      * Return the DHCP-assigned addresses from the last successful DHCP request,
+      * if any.
+diff --git a/service/java/com/android/server/wifi/util/ApConfigUtil.java b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+index b567884..ae53b1c 100644
+--- a/service/java/com/android/server/wifi/util/ApConfigUtil.java
++++ b/service/java/com/android/server/wifi/util/ApConfigUtil.java
+@@ -152,6 +152,15 @@ public class ApConfigUtil {
+         return mask == null ? 0 : mask;
+     }
+ 
++    /**
++     * nikel: whether the upper 5 GHz sub-band is allowed for a country.
++     * Used by the framework/Settings to hide the 5 GHz hotspot option when
++     * the current country has no allowed channel in that sub-band.
++     */
++    public static boolean isUpper5GBandAllowed(String countryCode) {
++        return getUpper5GCountryMask(countryCode) != 0;
++    }
++
+     /**
+      * Whether a 20 MHz upper-band channel is allowed by the country mask.
+      */

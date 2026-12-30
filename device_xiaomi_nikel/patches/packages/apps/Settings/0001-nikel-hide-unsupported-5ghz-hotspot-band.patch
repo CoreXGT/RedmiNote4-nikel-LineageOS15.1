@@ -1,0 +1,81 @@
+diff --git a/res/layout/wifi_ap_dialog.xml b/res/layout/wifi_ap_dialog.xml
+index fd7b178..fb15846 100644
+--- a/res/layout/wifi_ap_dialog.xml
++++ b/res/layout/wifi_ap_dialog.xml
+@@ -126,7 +126,7 @@
+             </LinearLayout>
+         </LinearLayout>
+ 
+-        <LinearLayout android:id="@+id/fields"
++        <LinearLayout android:id="@+id/wifi_ap_band_section"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+                 style="@style/wifi_section" >
+diff --git a/src/com/android/settings/wifi/WifiApDialog.java b/src/com/android/settings/wifi/WifiApDialog.java
+index 1316a49..190ca31 100644
+--- a/src/com/android/settings/wifi/WifiApDialog.java
++++ b/src/com/android/settings/wifi/WifiApDialog.java
+@@ -135,13 +135,20 @@ public class WifiApDialog extends AlertDialog implements View.OnClickListener,
+ 
+         ArrayAdapter <CharSequence> channelAdapter;
+         String countryCode = mWifiManager.getCountryCode();
+-        if (!mWifiManager.isDualBandSupported() || countryCode == null) {
+-            //If no country code, 5GHz AP is forbidden
+-            Log.i(TAG,(!mWifiManager.isDualBandSupported() ? "Device do not support 5GHz " :"") 
+-                    + (countryCode == null ? " NO country code" :"") +  " forbid 5GHz");
++        boolean is5GHzBandSupported = mWifiManager.isDualBandSupported()
++                && countryCode != null
++                && mWifiManager.is5GHzApBandSupported();
++        if (!is5GHzBandSupported) {
++            // If 5GHz is not supported, hide the band choice and stay on 2.4GHz.
++            Log.i(TAG, "5GHz AP band is not supported (dualBand="
++                    + mWifiManager.isDualBandSupported() + ", countryCode=" + countryCode
++                    + "); hiding the band option");
+             channelAdapter = ArrayAdapter.createFromResource(mContext,
+                     R.array.wifi_ap_band_config_2G_only, android.R.layout.simple_spinner_item);
+-            mWifiConfig.apBand = 0;
++            if (mWifiConfig != null) {
++                mWifiConfig.apBand = 0;
++            }
++            mView.findViewById(R.id.wifi_ap_band_section).setVisibility(View.GONE);
+         } else {
+             channelAdapter = ArrayAdapter.createFromResource(mContext,
+                     R.array.wifi_ap_band_config_full, android.R.layout.simple_spinner_item);
+@@ -155,7 +162,10 @@ public class WifiApDialog extends AlertDialog implements View.OnClickListener,
+ 
+         if (mWifiConfig != null) {
+             mSsid.setText(mWifiConfig.SSID);
+-            if (mWifiConfig.apBand == 0) {
++            if (!is5GHzBandSupported) {
++                mBandIndex = 0;
++                mWifiConfig.apBand = 0;
++            } else if (mWifiConfig.apBand == 0) {
+                mBandIndex = 0;
+             } else {
+                mBandIndex = 1;
+diff --git a/src/com/android/settings/wifi/tether/WifiTetherApBandPreferenceController.java b/src/com/android/settings/wifi/tether/WifiTetherApBandPreferenceController.java
+index 5a08c58..96fe277 100644
+--- a/src/com/android/settings/wifi/tether/WifiTetherApBandPreferenceController.java
++++ b/src/com/android/settings/wifi/tether/WifiTetherApBandPreferenceController.java
+@@ -57,9 +57,10 @@ public class WifiTetherApBandPreferenceController extends WifiTetherBasePreferen
+         super.displayPreference(screen);
+         ListPreference preference = (ListPreference) mPreference;
+         if (!is5GhzBandSupported()) {
+-            preference.setEnabled(false);
+-            preference.setSummary(R.string.wifi_ap_choose_2G);
++            // 5GHz is not supported here: hide the band choice entirely.
++            preference.setVisible(false);
+         } else {
++            preference.setVisible(true);
+             preference.setEntries(mBandEntries);
+             preference.setEntryValues(BAND_VALUES);
+             preference.setSummary(mBandEntries[mBandIndex]);
+@@ -85,7 +86,7 @@ public class WifiTetherApBandPreferenceController extends WifiTetherBasePreferen
+         if (!mWifiManager.isDualBandSupported() || countryCode == null) {
+             return false;
+         }
+-        return true;
++        return mWifiManager.is5GHzApBandSupported();
+     }
+ 
+     public int getBandIndex() {
