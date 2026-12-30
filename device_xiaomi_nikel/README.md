@@ -230,11 +230,13 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (bacon broke), and ramdisk stripping left only ~1 KB of margin
   (BUGFIXES 40).
 - Camera2 (the ROM's camera app) rear photos no longer wait 10 s:
-  its default focus mode is now single-shot auto instead of
-  continuous-picture, which deadlocked the MT6631 HAL v1 precapture
-  state (every shot hit a hard 10 s timeout; single-shot AF passes).
-  Rear shots are ~1.4-2 s, in line with the third-party camera app
-  (BUGFIXES 41).
+  the active `CaptureModule`/OneCamera legacy JPEG capture submitted
+  only a JPEG request, so the MT6631 HAL v1 precapture gate waited for
+  an AF-done event that never came (10 s timeout per shot). The
+  legacy capture command now submits an explicit
+  `CONTROL_AF_TRIGGER_START` request right before `takePicture`, so
+  the capture runs while the AF sweep is in flight (the same sequence
+  as the fast third-party camera app; BUGFIXES 41 and 45).
 
 ## Status (V26)
 - FM radio scan and seek now find only stations that really produce

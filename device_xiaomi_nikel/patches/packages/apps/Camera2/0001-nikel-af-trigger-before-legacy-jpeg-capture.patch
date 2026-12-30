@@ -1,0 +1,34 @@
+diff --git a/src/com/android/camera/one/v2/photo/SimpleImageCaptureCommand.java b/src/com/android/camera/one/v2/photo/SimpleImageCaptureCommand.java
+index 857df9348..5c419a312 100644
+--- a/src/com/android/camera/one/v2/photo/SimpleImageCaptureCommand.java
++++ b/src/com/android/camera/one/v2/photo/SimpleImageCaptureCommand.java
+@@ -20,6 +20,7 @@ import static com.android.camera.one.v2.core.ResponseListeners.forFrameExposure;
+ 
+ import android.hardware.camera2.CameraAccessException;
+ import android.hardware.camera2.CameraDevice;
++import android.hardware.camera2.CaptureRequest;
+ 
+ import com.android.camera.async.BufferQueue;
+ import com.android.camera.async.Updatable;
+@@ -62,6 +63,21 @@ class SimpleImageCaptureCommand implements ImageCaptureCommand {
+             ResourceAcquisitionFailedException {
+         try (FrameServer.Session session = mFrameServer.createExclusiveSession();
+                 ImageStream imageStream = mImageReader.createStream(1)) {
++            /*
++             * nikel: the MT6631-era MTK HAL v1 precapture gate waits for an
++             * AF-done event while takePicture is in flight and times out after
++             * 10 s if no sweep is running. Continuous-picture mode alone does
++             * not count, and legacy Camera2 devices have no other capture
++             * path, so trigger an explicit AF sweep right before submitting
++             * the JPEG capture request (same sequence as the fast third-party
++             * cameras on this device).
++             */
++            RequestBuilder afTrigger = mBuilderFactory.create(CameraDevice.TEMPLATE_PREVIEW);
++            afTrigger.setParam(CaptureRequest.CONTROL_AF_TRIGGER,
++                    CaptureRequest.CONTROL_AF_TRIGGER_START);
++            session.submitRequest(Arrays.asList(afTrigger.build()),
++                    FrameServer.RequestType.NON_REPEATING);
++
+             UpdatableCountDownLatch<Void> exposureLatch = new UpdatableCountDownLatch<>(1);
+             RequestBuilder photoRequest = mBuilderFactory.create(CameraDevice
+                     .TEMPLATE_STILL_CAPTURE);

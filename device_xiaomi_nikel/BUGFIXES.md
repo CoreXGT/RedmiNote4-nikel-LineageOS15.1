@@ -1611,28 +1611,30 @@ fast. The third-party camera the maintainer uses was ~1.4 s.
 - Front camera (fixed focus, no motor): AF is a no-op (36 ms), capture
   0.8-1.0 s total.
 
-**Root cause:** Camera2 defaults to `continuous-picture` focus
-(`pref_camera_focusmode_default` in res/values/strings.xml), so
-continuous AF is scanning during preview. The MT6631-era MTK HAL v1
+**Root cause (HAL side):** the MT6631-era MTK HAL v1
 (`StreamingProcessor::preCapture`, vendor blob) decides "no AF needed
-for this capture" (timeout dump: `needAF:0 ... withAE:1 withAF:1
-check:0`) and then waits for an AF completion that continuous AF never
-emits - CAF never "finishes". The wait hits the hard-coded 10 s
-timeout, and only then does the ZSD capture run. In single-shot
-(`auto`) mode the HAL always runs its own AF sweep inside takePicture,
-and the precapture gate is satisfied by that sweep - no deadlock.
-(Side note: the flash manager also logs `EngTab is wrong!` calibration
-errors; unrelated with flash off. The front camera in Camera2 has a
-separate issue: its shutter button stays disabled - not solved here.)
+for this capture" for a capture with no AF sweep in flight (timeout
+dump: `needAF:0 ... withAE:1 withAF:1 check:0`) and then waits for an
+AF-done event that never arrives. The wait hits the hard-coded 10 s
+timeout, and only then does the ZSD capture run. (Side note: the flash
+manager also logs `EngTab is wrong!` calibration errors; unrelated
+with flash off. The front camera in Camera2 has a separate issue: its
+shutter button stays disabled - not solved here.)
 
-**Fix:** `patches/packages/apps/Camera2/0001-nikel-single-shot-focus-default.patch`
-changes the app's default focus mode to single-shot `auto` (both
-`pref_camera_focusmode_default` and the
-`pref_camera_focusmode_default_array` fallback list). Preview no
-longer auto-focuses continuously; every shot runs one AF sweep and
-then captures (~1.4-2 s, like the third-party app). The camera app has
-no focus-mode picker, so nothing can store the old setting back; a
-dirty flash keeps no stale preference (the key was never written).
+**First fix attempt (wrong capture path):** the initial patch,
+`patches/packages/apps/Camera2/0001-nikel-single-shot-focus-default.patch`
+(now removed), changed the app's default focus mode preference from
+`continuous-picture` to `auto`, and a follow-up patch tried to issue
+the capture right after `autoFocus()` in
+`FocusOverlayManager`/`PhotoModule`. Neither had any effect on this
+ROM: `OneCameraFeatureConfigCreator` sets `useCaptureModule = true`
+on M+ devices, so the photo UI runs `CaptureModule` and the
+OneCamera v2 path (`LEGACY_JPEG` on the legacy Camera2 shim). That
+path never reads the focus-mode preference, always sets
+`CONTROL_AF_MODE_CONTINUOUS_PICTURE` (`BasicCameraFactory`), and its
+legacy capture (`SimpleImageCaptureCommand`) sends only a single JPEG
+request with no AF trigger. Section 45 has the complete mechanism and
+the final fix.
 
 ## 42. Hotspot: the 5 GHz band was not selectable in Settings (2026-12-30)
 
@@ -1770,6 +1772,58 @@ from a host machine in the same room saw
 >= 5745 MHz (the upper sub-band, AP-allowed on this driver and
 verified beaconing), falling back to the first non-DFS entry for
 other regulatory domains. 2.4 GHz behavior is untouched.
+
+## 45. Camera2: active CaptureModule path must trigger AF before the legacy JPEG capture (2026-12-30)
+
+**Symptom:** even with the section-41 patch in the APK (md5-identical
+to the build), rear photos in the ROM's Camera2 app still waited ~10 s
+(fresh-ROM measurement: `takePicture` at 16:16:44.448, precapture
+timeout at 16:16:54.455 - 10.007 s, `needAF:0 ... withAF:1 check:0`).
+
+**Root cause (complete):** the active rear-camera path is
+`CaptureModule` -> `OneCamera` v2 (`LEGACY_JPEG`) ->
+`LegacyPictureTakerFactory` -> `SimpleImageCaptureCommand` -> the
+framework's legacy Camera2 shim (`RequestThreadManager`). On a JPEG
+capture `SimpleImageCaptureCommand` builds one
+`TEMPLATE_STILL_CAPTURE` request with the JPEG stream and submits it;
+there is no `CONTROL_AF_TRIGGER_START` request, so the legacy shim
+calls `takePicture()` with no AF sweep in flight. The MT6631-era MTK
+HAL v1 (`StreamingProcessor::preCapture`) then goes straight
+`StateCameraPreview -> StatePrecapture` with `needAF:0` and waits for
+an AF-done event that never comes, hitting the 10 s precapture
+timeout (then running `StateAF` / the capture anyway). Continuous AF
+mode does not count as a sweep here, and the old `PhotoModule` /
+focus-mode-preference patches do not touch this active path.
+
+The working third-party Camera2 legacy app shows the required
+sequence: it submits two request conversions before `takePicture`
+(the first maps `CONTROL_AF_TRIGGER_START` to Camera1
+`Camera.autoFocus()` in `LegacyFocusStateMapper`, the second is the
+JPEG request). `takePicture` then arrives while the AF sweep is in
+flight: the HAL enters `StateAF`, its AF callback (`isAfCallback`)
+clears the precapture gate, and the capture finishes in ~0.9 s.
+Reproducing that sequence on the built-in app's request stream fixes
+the active path.
+
+**Fix:**
+`patches/packages/apps/Camera2/0001-nikel-af-trigger-before-legacy-jpeg-capture.patch`
+patches `SimpleImageCaptureCommand.run()`: before building and
+submitting the JPEG still-capture request, it submits a non-repeating
+`TEMPLATE_PREVIEW` request with
+`CONTROL_AF_TRIGGER_START` (via the same metered/zoomed request
+builder used for all camera requests). The legacy shim maps that
+trigger to `Camera.autoFocus()`, then dispatches the JPEG request to
+`takePicture()` while the sweep is in flight. `SimpleImageCaptureCommand`
+is only used on `LEGACY_JPEG` devices, i.e. this phone's legacy
+Camera2 shim.
+
+**Verification after rebuilding and installing Camera2.apk:** a rear
+photo should complete in ~1-2 s instead of 10 s; logcat should show
+`StateCameraPreview -> StateAF` and `isAfCallback` around
+`takePicture` with no `precapture timeout`, and no
+`LegacyFocusStateMapper`/`LegacyRequestMapper` errors. Tap-to-focus
+then shutter should also stay fast because the new trigger starts a
+fresh sweep before every capture.
 
 ## 46. Hotspot 5 GHz: country-aware framework guard, fall back to 2.4 GHz (2026-12-30)
 
