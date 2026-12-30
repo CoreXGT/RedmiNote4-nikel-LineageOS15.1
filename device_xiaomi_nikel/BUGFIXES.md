@@ -1567,13 +1567,29 @@ then `build`; no separate APK install is needed.
 
 **Fix:** the ROM zip never writes the recovery partition anyway - the
 updater-script only patches system and flashes boot.img and the logo
-(see releasetools.py), and TWRP stays installed on the partition. The
-artifact was dead weight, so `BoardConfig.mk` now sets
-`TARGET_NO_RECOVERY := true` and the build no longer produces it. To
-build a Lineage recovery again, remove that line; the image then has to
-be slimmed by ~1 MB first (the recovery ramdisk ships unstripped
-binaries: sbin/recovery 3.8 MB, sbin/adbd 1.7 MB, sbin/minivold 1.7 MB,
-sbin/toybox_static 1.4 MB).
+(see releasetools.py), and TWRP stays installed on the partition - so
+the image is a build-graph artifact nobody uses. Its declared
+`BOARD_RECOVERYIMAGE_PARTITION_SIZE` is now 32 MiB: that is the
+artifact's size budget, not the real 16 MiB partition, and the build
+passes again with nothing changing on the phone. Never flash
+out/target/product/nikel/recovery.img to the phone - it is larger
+than the real partition.
+
+**Post-mortem of the first attempt (`TARGET_NO_RECOVERY`):** setting
+`TARGET_NO_RECOVERY := true` does remove recovery.img, but it also
+empties `INSTALLED_RECOVERYIMAGE_TARGET`, which skips the whole
+recovery section of core/Makefile - including `recovery_fstab :=`.
+An empty `recovery_fstab` flips `build_ota_package := false`, the OTA
+section never defines `INTERNAL_OTA_PACKAGE_TARGET`, and `mka bacon`
+then dies at its last step with `ln -f <empty> <lineage zip>`
+("failed to access", ninja: `build bacon: _kati_always_build_`, no
+dependencies). In this build system `TARGET_NO_RECOVERY` means "no
+OTA zips at all", not "skip the recovery image". Stripping the
+ramdisk ELFs is not a way out either: only adbd still carried symbols
+(-347 KB raw); sbin/recovery 3.8 MB, sbin/minivold 1.7 MB, init
+1.6 MB, sbin/toybox_static 1.4 MB and friends are already stripped and
+simply big, so stripping buys ~93 KB of gzip - exactly the overage,
+leaving ~1 KB of margin. Too fragile to build on.
 
 ## 41. Rear camera: every photo in the AOSP Camera2 app waited 10 s (MTK HAL v1 precapture deadlock) (2026-12-30)
 

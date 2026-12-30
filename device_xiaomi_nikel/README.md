@@ -180,12 +180,15 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   rebuild to ship.
 
 ## Status (V27)
-- ROM build unblocked: the recovery.img size check no longer fails.
-  The unused recovery image (the ROM zip only flashes system, boot and
-  the logo; TWRP stays on the partition) is no longer built -
-  `TARGET_NO_RECOVERY := true`. It had passed by 9.6 KB with the
-  20261226 kernel, and the required Goodix GT915L driver (+102 KB,
-  kernel patch 0025) pushed it 92 KB over its budget (BUGFIXES 40).
+- ROM build unblocked: the unused recovery.img (the ROM zip only flashes
+  system, boot and the logo; TWRP stays on the partition) kept failing
+  its size check once the required Goodix GT915L driver (+102 KB,
+  kernel patch 0025) pushed it 92 KB over the real 16 MiB partition's
+  build budget. Its declared partition size is now a 32 MiB build
+  budget for the artifact - `TARGET_NO_RECOVERY` was tried first, but
+  in this build system it also disables the OTA zip entirely
+  (bacon broke), and ramdisk stripping left only ~1 KB of margin
+  (BUGFIXES 40).
 - Camera2 (the ROM's camera app) rear photos no longer wait 10 s:
   its default focus mode is now single-shot auto instead of
   continuous-picture, which deadlocked the MT6631 HAL v1 precapture
