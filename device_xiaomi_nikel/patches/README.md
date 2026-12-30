@@ -18,3 +18,13 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   libfmjni registers (RegisterNatives is all-or-nothing), and replaces
   hidden APIs that do not compile against O (com.android.internal.R,
   StorageManager volume calls, RADIO_TUNER). See BUGFIXES section 36.
+- `packages/apps/FMRadio/0002-audio-verified-scan.patch`: verifies every
+  scan candidate and seek/next/prev result by measuring the demodulated
+  FM audio RMS (AudioRecord source 1998 / FM_TUNER render path), dropping
+  silent spur-comb entries and hopping past them on seek. See BUGFIXES
+  section 39.
+- `packages/apps/FMRadio/0003-manual-tuning-slider.patch`: adds the
+  manual frequency SeekBar (programmatic, so no new resource IDs are
+  needed), keeps the bottom slider strip visible with zero favorites,
+  and centers the play/stop button on the slider row so it does not
+  cover the slider. See BUGFIXES section 39.

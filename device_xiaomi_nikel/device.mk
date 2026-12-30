@@ -91,11 +91,12 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     audio.a2dp.default
 
-# FM radio: the in-tree packages/apps/FMRadio app (sprout origin) ships its
-# own MTK libfmjni source in jni/fmr, so enabling it is one line. The app
-# fixes live in patches/packages/apps/FMRadio; /dev/fm is chmod'ed 0666 in
-# init.mt6797.rc because the platform-signed app runs as uid system
-# (see BUGFIXES section 36).
+# FM radio: the in-tree packages/apps/FMRadio app (sprout origin) builds
+# as a platform-signed, privileged system app (/system/priv-app/FMRadio),
+# so it ships inside the ROM with no manual APK push. /dev/fm is chmod'ed
+# 0666 in init.mt6797.rc because the app runs as uid system; the app
+# patches and vendor fm_cust.cfg thresholds live in extract/patches (see
+# BUGFIXES sections 36 and 39).
 PRODUCT_PACKAGES += FMRadio
 
 # Properties

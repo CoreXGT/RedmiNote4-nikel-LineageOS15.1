@@ -179,6 +179,23 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V26)
+- FM radio scan and seek now find only stations that really produce
+  sound: the app verifies each chip candidate/seek result by measuring
+  ~200 ms of demodulated audio RMS, dropping the silent 1.7 MHz spur
+  comb and hopping past it on next/prev. The tuned `fm_cust.cfg`
+  thresholds (RSSI -269, SMG 3000, ATDC 6500), applied at extract time,
+  cut the sideband-leak crowd, and kernel patch 0026 removes the
+  hardcoded `ATDEV >= ATDC` sync gate so 106.2 MHz survives bad-metric
+  days. Scan lists 6-8 active stations; 106.2 is found on every scan.
+  Manual tuning has a SeekBar slider; the bottom strip (with slider)
+  stays visible even with zero favorites, and the play/stop button sits
+  at its right without covering it. All of this is built into the ROM:
+  `PRODUCT_PACKAGES += FMRadio` installs the patched platform-signed
+  privileged app as `/system/priv-app/FMRadio/FMRadio.apk` (patches
+  0002/0003, extract-files.sh cfg fixup, kernel 0026). See BUGFIXES
+  section 39. Needs a ROM rebuild to ship.
+
 ## Credits
 - SHIFTPHONES: kernel and vendor base (SHIFT5me)
 - LineageOS project

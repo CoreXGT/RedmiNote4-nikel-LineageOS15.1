@@ -1452,3 +1452,92 @@ on every later uevent, so it overrules init's chmod.
 **Fix:** extract-files.sh now rewrites that one rule to 0666 at extract
 time (the same fix-up pattern as the camera blob patches), and fails
 the extraction loudly if the vendor file's shape changes unexpectedly.
+
+## 39. FM scan/seek stopped on silent spur comb and missed 106.2 MHz; audio-verified scan/seek, tuned cfg, slider, ROM integration (2026-12-30)
+
+**Symptom:** after section 36's bring-up, an FM scan returned 16-21
+"stations" per sweep, most of them silent; 106.2 MHz (clearly audible
+by manual tuning) was missing, and the next/previous buttons stopped on
+the same silent entries.
+
+**Root cause (measured live):**
+- The chip scan is a 100 kHz sweep whose candidate verdict is computed in
+  the kernel (`mt6631_fm_lib.c`, `mt6631_soft_mute_tune`) from seven
+  register gates: long/short RSSI, PAMD, ATDC, MR, PRX, sync
+  (`ATDEV >= ATDC`) and SMG. There is no audio check.
+- On nikel, most gates are nearly meaningless; only SMG discriminates,
+  and its reading is state-dependent (it lies right after power-up). A
+  1.7 MHz spur comb dominates the sweep: 87.6 -> 89.3 -> 91.0 -> 92.7 ->
+  94.4 -> 96.1 -> 97.8 -> 99.5 and 98.9 -> 100.6 -> 102.3 -> 104.0 ->
+  105.7 -> 107.4. 14 of 19 stable "valid" entries were comb members, and
+  their chip metrics often looked better than real stations (e.g. 91.0
+  silent: rssi -233 / PAMD -63 / MR 90 vs 97.0 audible: -263 / -35 / 42),
+  so threshold tuning alone could not separate them.
+- Real stations have sideband leaks on neighbouring channels (89.0,
+  89.5, 95.2, 105.5, 106.4, 107.2, ...). Those leak real audio, but
+  their RSSI is much weaker (-270..-287) than real stations.
+- 106.2 was rejected by different gates on different days: ATDC
+  (3445-5986 > 3496), SMG (2067 < 16421), and the hardcoded
+  `ATDEV >= ATDC` sync check.
+
+**Fixes (all carried by the ROM build):**
+1. **Audio-verified scan and seek** (`patches/packages/apps/FMRadio/0002-audio-verified-scan.patch`).
+   After the chip sweep, the app tunes each candidate and measures the
+   16-bit RMS of ~200 ms of demodulated audio taken from the existing
+   AudioRecord source 1998 (FM_TUNER) software render path (100 ms
+   settle, 17600 shorts target, 600 ms timeout, threshold 100). It logs
+   `audioVerify: <freq> MHz rms=<value>`. Silent comb entries measure
+   9-85; audible stations 920-4312 (106.2: 398-1141; 104.0: 920-2111;
+   107.4: 102-113, accepted as an active carrier without programme).
+   Seek/next/prev applies the same check and hops in the same direction
+   (up to 32 hops, stops on wrap) until the station is audible. The
+   measurement fails open (original candidate kept) if tune or audio
+   measurement cannot run; an empty result falls back to the raw sweep.
+   `FmNative.tune` takes MHz float and `FmNative.seek` takes/returns MHz
+   float; the existing `FREQ_SCALE` call sites were left untouched.
+2. **Tuned vendor `fm_cust.cfg` at extract time** (`extract-files.sh`).
+   `FM_RX_RSSI_TH_LONG`/`SHORT` -296 -> -269 (cuts the -270..-287
+   sideband crowd while keeping 97.0 at -269 and 106.2 at -250),
+   `FM_RX_SMG_TH` 16421 -> 3000, and `FM_RX_ATDC_TH = 6500` added. The
+   kernel reads `/vendor/firmware/fm_cust.cfg` via request_firmware; the
+   driver configuration can be live-reloaded with `echo 'fm_cust.cfg' >
+   /proc/fm` (bare filename required). extract-files.sh fails loudly if
+   the vendor file no longer has the expected key shape.
+3. **Remove the hardcoded sync gate** (`android_kernel_xiaomi_nikel/0026-nikel-fm-remove-atdev-sync-scan-check.patch`).
+   Drops `&& (ATDEV >= ATDC)` from the valid verdict. Safe now because
+   the app's audio verification is the safety net: without it this gate
+   removal floods the scan with spur entries; with it 106.2 survives on
+   days when `ATDEV < ATDC`.
+4. **Manual frequency slider + layout** (`patches/packages/apps/FMRadio/0003-manual-tuning-slider.patch`).
+   A SeekBar (87.5-108.0 MHz, 0.1 MHz steps) is created programmatically
+   in `favorite_container` (no new resource IDs, so the classes-only
+   interim build still works). Dragging previews the frequency in the
+   large readout; releasing tunes once; `refreshStationUI` syncs the
+   slider after ±0.1, seek and scan. With zero favorites the header max
+   height is capped at screen height minus 72 dp (48 dp slider row +
+   24 dp gap), so the white strip with the slider is visible immediately
+   without swiping. The play/stop FAB is centred on the slider row (top
+   = header edge + (48 dp - 64 dp)/2) and the slider reserves 96 dp at
+   the right edge (64 dp FAB + 16 dp margin + 16 dp gap), so the two
+   share one row without overlapping.
+
+**Validation (2026-12-30, maintainer's unit, interim platform-signed
+classes.dex-swapped v6 APK on the live phone):** scan lists 6-8 active
+frequencies depending on RF jitter (89.3, 90.1, 97.0 always; 103.0
+sometimes absent because its signal is unstable; 104.0/107.4 active
+carriers without programme; 106.2 present in every scan). No 20-entry
+spur lists, no sideband leaks. Seek stops on 106.2 (logged rms 573) and
+hops past silent comb entries. Slider drag/release works; zero-favorite
+screen shows the slider immediately at the bottom; with a favorite the
+slider and play/stop sit side by side with Favorites below; 0 crashes.
+The phone's manual `/system/priv-app/FMRadio` APK push and `/vendor`
+cfg edit were only the test vehicle.
+
+**ROM integration:** `device.mk` already has `PRODUCT_PACKAGES +=
+FMRadio`; the in-tree `packages/apps/FMRadio/Android.mk` builds it with
+`LOCAL_CERTIFICATE := platform`, `LOCAL_PRIVILEGED_MODULE := true`, and
+the manifest declares `sharedUserId="android.uid.system"`, so the ROM
+installs it as `/system/priv-app/FMRadio/FMRadio.apk`. `nikel_build.sh
+extract` applies patches 0001-0003 and the cfg fixup, copies the new
+prebuilt kernel, and the kernel overlay applies 0026. Run `extract`
+then `build`; no separate APK install is needed.
