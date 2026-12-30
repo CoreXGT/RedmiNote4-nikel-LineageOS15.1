@@ -179,6 +179,20 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V32)
+- Camera2 preview and rear photos were much darker than OpenCamera in
+  low light (Camera2 EXIF 30 ms / ISO 394 vs OpenCamera 60 ms / ISO
+  1034; preview luma ~3-4x lower). The framework legacy Camera2 shim
+  defaulted request templates to the fixed `[30,30]` FPS range (highest
+  upper bound, tie-break highest lower bound), which caps AE exposure
+  on this MTK v1 HAL. Preview and still-capture templates now prefer
+  the flexible `[5,30]` range (highest upper bound, tie-break lowest
+  lower bound), like OpenCamera; recording keeps `[30,30]` for steady
+  fps. An on-phone parameter-isolation test showed metering areas were
+  irrelevant and `[5,30]` restored the brightness (BUGFIXES 48). Needs
+  a ROM rebuild (frameworks/base) together with the Camera2 AF-trigger
+  patch to ship.
+
 ## Status (V31)
 - The hotspot 5 GHz band choice is now hidden when the current country
   does not allow the upper 5 GHz sub-band (or the country code is

@@ -83,3 +83,11 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   hides the band row in `WifiApDialog` and the band preference in
   `WifiTetherApBandPreferenceController` when 5 GHz is unsupported, and
   keeps the saved band on 2.4 GHz. See BUGFIXES section 47.
+- `frameworks/base/0002-nikel-prefer-flexible-fps-range-for-legacy-camera2.patch`:
+  makes the legacy Camera2 shim's default request templates for
+  preview and still capture pick the flexible FPS range with the
+  highest upper bound and lowest lower bound (`[5000,30000]` on nikel)
+  instead of the fixed `[30000,30000]`. The MTK v1 HAL caps AE exposure
+  at fixed 30 fps, leaving Camera2 preview and photos ~2.3 EV darker
+  than OpenCamera. Recording keeps the old tie-break for steady frame
+  rate. See BUGFIXES section 48.

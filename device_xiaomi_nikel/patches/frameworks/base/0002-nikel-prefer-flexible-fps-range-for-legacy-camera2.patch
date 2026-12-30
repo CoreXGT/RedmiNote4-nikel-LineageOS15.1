@@ -1,0 +1,27 @@
+diff --git a/core/java/android/hardware/camera2/legacy/LegacyMetadataMapper.java b/core/java/android/hardware/camera2/legacy/LegacyMetadataMapper.java
+index 5423ca97eb2..f3ecb88b6d9 100644
+--- a/core/java/android/hardware/camera2/legacy/LegacyMetadataMapper.java
++++ b/core/java/android/hardware/camera2/legacy/LegacyMetadataMapper.java
+@@ -1358,13 +1358,20 @@ public class LegacyMetadataMapper {
+             Range<Integer>[] availableFpsRange = c.
+                     get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+ 
+-            // Pick FPS range with highest max value, tiebreak on higher min value
++            // Pick FPS range with highest max value. For preview and still
++            // capture tiebreak on lowest min so the HAL can drop the frame
++            // rate for long exposures in low light (e.g. [5000,30000]); a
++            // fixed range such as [30000,30000] caps AE exposure and leaves
++            // previews/photos dark on HALs like nikel's MTK v1 camera.
++            // Recording keeps the higher min for a steady frame rate.
++            boolean preferFlexible = templateId != CameraDevice.TEMPLATE_RECORD;
+             Range<Integer> bestRange = availableFpsRange[0];
+             for (Range<Integer> r : availableFpsRange) {
+                 if (bestRange.getUpper() < r.getUpper()) {
+                     bestRange = r;
+                 } else if (bestRange.getUpper() == r.getUpper() &&
+-                        bestRange.getLower() < r.getLower()) {
++                        (preferFlexible ? bestRange.getLower() > r.getLower()
++                                        : bestRange.getLower() < r.getLower())) {
+                     bestRange = r;
+                 }
+             }

@@ -1912,3 +1912,75 @@ fresh `frameworks/opt/net/wifi`, `frameworks/base`, and
 `packages/apps/Settings` snapshots; `ApConfigUtil.isUpper5GBandAllowed`
 returned true for ID/id/US/KE and false for JP/unknown/empty/null.
 Runtime verification on the phone awaits the VM build/flash.
+
+## 48. Camera2 preview/photos much darker than OpenCamera: legacy shim defaulted to fixed [30,30] FPS (2026-12-30)
+
+**Symptom:** in the same low-light scene with flash off, the ROM's
+`com.android.camera2` rear preview and photos were much darker than
+OpenCamera. EXIF of the two 3072x4096 comparison shots (both f/2.2,
+metering mode 2, exposure bias 0, flash 0):
+
+- Camera2 `IMG_20261230_221621.jpg`: exposure 0.0300 s, ISO 394,
+  mean luma 9.22.
+- OpenCamera `IMG_20261230_221640.jpg`: exposure 0.0600 s, ISO 1034,
+  mean luma 41.96.
+
+The preview had the same gap: screenshot crop mean luma was 12.8 at 5 s
+and 9.9 at 15 s for Camera2, vs 40.9 and 42.2 for OpenCamera, so this
+was not slow AE convergence.
+
+**Root cause:** while each app's preview was active, `dumpsys
+media.camera` showed only two relevant Camera1 parameter differences:
+
+- Camera2 (framework legacy Camera2 shim): `preview-fps-range=30000,30000`,
+  `metering-areas=(-1000,-1000,1000,1000,1)`.
+- OpenCamera (Camera1 API directly): `preview-fps-range=5000,30000`,
+  `metering-areas=(0,0,0,0,0)`.
+
+The device's supported ranges are
+`(20000,20000),(24000,24000),(5000,30000),(30000,30000)`.
+`LegacyMetadataMapper.createRequestTemplate()` picked the range with
+the highest upper bound, tie-breaking toward the highest lower bound,
+so every request template got the fixed `[30,30]` range. On the MTK v1
+HAL, a fixed 30 fps target caps AE exposure at ~30 ms; the flexible
+`[5,30]` range lets the HAL drop the frame rate for the ~60 ms
+exposures needed in low light (~2.3 EV more exposure times gain than
+Camera2's choice).
+
+**Isolation (on-phone, temporary Camera1 test APK, NV21 preview mean Y
+after 3.5 s warm-up + 3 s measurement):**
+
+| Case | preview-fps-range | metering/focus areas | preview | mean Y | fps |
+|---|---|---|---|---|---|
+| A | 30000,30000 | full (-1000..1000, w=1) | 800x600 | 45.09 | 24.15 |
+| B | 5000,30000 | full (-1000..1000, w=1) | 800x600 | 130.32 | 16.65 |
+| C | 30000,30000 | default/zero | 800x600 | 44.53 | 24.45 |
+| D | 5000,30000 | default/zero | 800x600 | 130.20 | 16.61 |
+| E | 5000,30000 | default/zero | 1440x1088 | 114.30 | 16.65 |
+| F | 30000,30000 | full (-1000..1000, w=1) | 1440x1088 | 80.98 | 23.03 |
+
+Full-frame metering areas vs default/zero made no difference (A vs C,
+B vs D). The FPS range is the cause: `[5,30]` restores OpenCamera-level
+brightness, and Camera2's 800x600 preview took the larger penalty with
+the fixed range. This also explains the preview and the still capture
+being dark: `SimpleImageCaptureCommand` uses `TEMPLATE_STILL_CAPTURE`
+from the same legacy template factory.
+
+**Fix:**
+`patches/frameworks/base/0002-nikel-prefer-flexible-fps-range-for-legacy-camera2.patch`
+changes the FPS tie-break in `LegacyMetadataMapper.createRequestTemplate()`:
+for `TEMPLATE_PREVIEW` and `TEMPLATE_STILL_CAPTURE`, among ranges with
+the highest upper bound choose the lowest lower bound (`[5000,30000]`
+here); `TEMPLATE_RECORD` keeps the higher lower bound (`[30000,30000]`)
+so video recording does not drop frames in low light.
+`LegacyRequestMapper.convertAeFpsRangeToLegacy()` already maps
+`[5000,30000]` back to the exact supported Camera1 range, so no warning
+is logged. Applied cleanly on top of `frameworks/base` patch 0001.
+
+**Verification:** the patch series applies cleanly to a fresh
+`frameworks/base` snapshot; the on-phone Camera1 isolation test shows
+the `[5,30]` brightness fix. Runtime verification of Camera2 itself
+awaits a ROM rebuild (framework) with the Camera2 AF-trigger patch
+(section 45) and a flash: in the same low-light scene Camera2 preview
+and photos should match OpenCamera brightness (EXIF exposure near
+60 ms instead of pinned at 30 ms).
