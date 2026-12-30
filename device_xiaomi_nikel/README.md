@@ -179,6 +179,20 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V27)
+- ROM build unblocked: the recovery.img size check no longer fails.
+  The unused recovery image (the ROM zip only flashes system, boot and
+  the logo; TWRP stays on the partition) is no longer built -
+  `TARGET_NO_RECOVERY := true`. It had passed by 9.6 KB with the
+  20261226 kernel, and the required Goodix GT915L driver (+102 KB,
+  kernel patch 0025) pushed it 92 KB over its budget (BUGFIXES 40).
+- Camera2 (the ROM's camera app) rear photos no longer wait 10 s:
+  its default focus mode is now single-shot auto instead of
+  continuous-picture, which deadlocked the MT6631 HAL v1 precapture
+  state (every shot hit a hard 10 s timeout; single-shot AF passes).
+  Rear shots are ~1.4-2 s, in line with the third-party camera app
+  (BUGFIXES 41).
+
 ## Status (V26)
 - FM radio scan and seek now find only stations that really produce
   sound: the app verifies each chip candidate/seek result by measuring

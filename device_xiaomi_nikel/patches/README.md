@@ -28,3 +28,11 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   needed), keeps the bottom slider strip visible with zero favorites,
   and centers the play/stop button on the slider row so it does not
   cover the slider. See BUGFIXES section 39.
+- `packages/apps/Camera2/0001-nikel-single-shot-focus-default.patch`:
+  changes the camera app's default focus mode from continuous-picture
+  to single-shot auto. The MT6631-era MTK HAL v1 deadlocks in its
+  precapture state when takePicture runs while continuous AF is active
+  (`needAF:0` but `withAF:1`): the wait for an AF completion that
+  continuous AF never emits hits a hard 10 s timeout on every rear
+  photo. In single-shot mode the HAL runs its own AF sweep inside
+  takePicture and the gate is satisfied. See BUGFIXES section 41.
