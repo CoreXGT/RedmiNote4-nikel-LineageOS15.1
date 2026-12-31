@@ -21,16 +21,12 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 ❌ = not work<br>
 ❓ = unknown
 
-<table>
-<tr>
-</tr>
-<tr>
-<td>
-
 | Names | status | note |
 |---|---|---|
 | Display | ⚠️ | ✅ **nt35532_fhd_boe_vdo_lcm** (BOE, verified locally) <br> ✅ **nt35596_fhd_tianma_phantom** (verified by the reporter of issue #3 on a Tianma unit; one triple-LCM kernel boots both) <br> ❓ **nt35596_fhd_tianma_phantom_2** (alias compiled in, no hardware test yet) |
+| Brightness | ⚠️ | ✅ **nt35532_fhd_boe_vdo_lcm** (minimum 10/255) <br> ⚠️  **nt35596_fhd_tianma_phantom** (minimum 32/255)<br>❓ **nt35596_fhd_tianma_phantom_2**|
 | Touch | ⚠️ | ✅ **FocalTech FT5346 (FT53D46)**, suspend/resume fixed (BUGFIXES §30) <br> ⚠️ **Goodix GT915L** (GT9XX driver compiled in, no hardware test yet. [BUGFIXES §32](device_xiaomi_nikel/BUGFIXES.md)) <br> ❌ **Atmel maXTouch MXT308U** (not compiled in yet) |
+| Fingerprint | ⚠️ | ⚠️ **FPC1145** (partial) <br> ✅ **Goodix** (works) |
 | Sound | ✅ |  |
 | 3.5 mm headset | ✅ | detected, audio routes to headset and back (kernel ACCDET AP-EINT + framework flag; [BUGFIXES §31](device_xiaomi_nikel/BUGFIXES.md)) |
 | Wi-Fi | ✅ |  |
@@ -43,7 +39,6 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | Compass (YAS537) | ✅ |  |
 | IR blaster | ✅ | verified end-to-end against a Daikin AC (HAL built from source; [BUGFIXES §33](device_xiaomi_nikel/BUGFIXES.md)) |
 | capacitive-key light | ✅ |  |
-| Fingerprint | ⚠️ | ⚠️ **FPC1145** (partial) <br> ✅ **Goodix** (works) |
 | Camera (Front/Back) | ✅ |  |
 | flash/flashlight | ✅ |  |
 | dual-SIM | ✅ | SIM 2 used to lose signal after every airplane-mode cycle until reboot; fixed with an init-triggered RIL restart on APM exit ([BUGFIXES §34](device_xiaomi_nikel/BUGFIXES.md)) |
@@ -53,24 +48,10 @@ Note: OpenGApps arm64 8.1 pico (20220215) has been reported to bootloop on this 
 | Miracast/Cast | ✅ | verified end-to-end against the Windows 11 "Wireless Display" sink: discovery, P2P, WFD session, H.264 720p30 + AAC, audio & video confirmed ([BUGFIXES §35](device_xiaomi_nikel/BUGFIXES.md)); real-TV test pending |
 | FM/AM Radio | ✅ | FM works end-to-end: in-tree FMRadio app + libfmjni built from source with app-side patches ([BUGFIXES §36](device_xiaomi_nikel/BUGFIXES.md)); verified power up, scan, seek, earphone + speaker output, favorites. AM not applicable (MT6631 is FM-only); RDS display/recording untested |
 | SDCARD | ✅ | FAT, FAT32, EXFAT, NTFS |
-
-
-</td>
-<td>
-
-| Names | status | note |
-|---|---|---|
-| Video playback / MDP | ✅ |  |
-| Fingerprint enroll + unlock (Goodix) | ✅ | works |
-| fingerprint survives reboots | ✅ |  |
 | Tap to wake | ❌ |  |
 | Bckup menu in setting | ⚠️ | it show nothing if you not install Google Play Services |
 | Front camera resolution | ⚠️ | it wrong but camera work |
 | Off-charging | ⚠️ | No charging animation: with the charger connected while powered off, the phone boots straight to Android (off-mode-charge=0); the PMIC still charges. See [BUGFIXES §24](device_xiaomi_nikel/BUGFIXES.md). |
-
-</td>
-</tr>
-</table>
 
 
 ## Reporting bugs
