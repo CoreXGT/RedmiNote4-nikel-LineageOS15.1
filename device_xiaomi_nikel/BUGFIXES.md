@@ -2103,3 +2103,44 @@ awaits the next ROM build/flash: default rear video quality should be
 HD 1080p with UHD 4K absent from the dialog, and a rear 1080p recording
 should save with audio.
 
+## 51. Camera2 rear video still dark in low light: VideoModule pinned fixed [30,30] FPS (2026-12-31)
+
+**Symptom:** after section 48 fixed Camera2 preview and still photos in
+low light, low-light rear video in the built-in Camera2 app was still
+dark. Front video played smoothly, and still photos matched OpenCamera
+brightness.
+
+**Root cause:** the built-in Camera2 app's video mode is `VideoModule`,
+which uses the Camera1 API directly (`android.hardware.Camera` through
+`frameworks/ex/camera2/portability`), not the framework legacy Camera2
+shim changed in section 48. In `VideoModule.setCameraParameters()` it
+selects the FPS range with
+`CameraUtil.getMaxPreviewFpsRange(mCameraCapabilities.getSupportedPreviewFpsRange())`.
+The portability capability list sorts the HAL's ranges as
+`(20000,20000),(24000,24000),(5000,30000),(30000,30000)`, so the last
+element is the fixed `[30000,30000]` range; `dumpsys media.camera`
+during Camera2 video mode showed `preview-fps-range: 30000,30000` for
+the video client. The MTK v1 HAL caps AE exposure at ~30 ms with a
+fixed 30 fps target (section 48's on-phone Camera1 isolation measured
+preview mean Y 45 at `[30,30]` vs 130 at `[5,30]`), so low-light video
+remained underexposed even though still photos now use the flexible
+range.
+
+**Fix:**
+`patches/packages/apps/Camera2/0004-nikel-use-flexible-fps-range-for-video.patch`
+makes `VideoModule.setCameraParameters()` on nikel use
+`CameraUtil.getPhotoPreviewFpsRange()` (lowest supported min with a
+30 fps ceiling, i.e. `[5000,30000]` here) instead of
+`getMaxPreviewFpsRange()`, and handles a null result before falling
+back to `mProfile.videoFrameRate`. In bright scenes AE still runs at
+30 fps; in low light it can lower the frame rate to lengthen exposure
+(up to ~200 ms at 5 fps) so the recorded video is bright instead of
+stuck at 1/30 s.
+
+**Verification:** patch 0004 applies and reverses cleanly on a fresh
+Camera2 snapshot stacked after patches 0001-0003. Runtime verification
+on the phone awaits the next ROM build/flash: rear video in the same
+low-light scene as section 48 should be bright, rear 1080p recording
+should still save with audio, and normal-light video should stay near
+30 fps. Front video remains on the same VideoModule path and is
+expected to behave identically.

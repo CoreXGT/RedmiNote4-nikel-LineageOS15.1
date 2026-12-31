@@ -108,3 +108,10 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   `MediaRecorder error ... extra=-1007`; skipping 4K makes the default
   `large` quality resolve to 1080p and removes UHD 4K from the video
   quality list. See BUGFIXES section 50.
+- `packages/apps/Camera2/0004-nikel-use-flexible-fps-range-for-video.patch`:
+  changes `VideoModule.setCameraParameters()` on nikel to request the
+  flexible FPS range (`[5000,30000]`) instead of the fixed
+  `[30000,30000]` range. Video mode uses the Camera1 portability path
+  directly, so it missed the legacy Camera2 shim FPS fix (section 48);
+  fixed 30 fps caps AE exposure and leaves low-light video dark. See
+  BUGFIXES section 51.

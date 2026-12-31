@@ -179,6 +179,14 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V35)
+- Built-in Camera2 video mode now uses the flexible `[5000,30000]` FPS
+  range on nikel instead of the fixed `[30000,30000]` range. Video mode
+  goes through `VideoModule` on the Camera1 path and missed the legacy
+  Camera2 shim FPS fix (V32); fixed 30 fps caps AE exposure and leaves
+  low-light video dark. Bright scenes still run at 30 fps; low light can
+  drop the frame rate to lengthen exposure (BUGFIXES 51).
+
 ## Status (V34)
 - Built-in Camera2 rear video no longer defaults to a broken UHD 4K
   profile: the MTK v1 HAL advertises 4K in its CamcorderProfile, but 4K

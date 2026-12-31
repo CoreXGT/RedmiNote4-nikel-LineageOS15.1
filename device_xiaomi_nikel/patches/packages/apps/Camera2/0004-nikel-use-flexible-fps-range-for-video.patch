@@ -1,0 +1,27 @@
+diff --git a/src/com/android/camera/VideoModule.java b/src/com/android/camera/VideoModule.java
+index 59ff4babf..ead19d158 100644
+--- a/src/com/android/camera/VideoModule.java
++++ b/src/com/android/camera/VideoModule.java
+@@ -1653,9 +1653,19 @@ public class VideoModule extends CameraModule
+             mCameraSettings.setSetting("video-size",
+                     mProfile.videoFrameWidth + "x" + mProfile.videoFrameHeight);
+         }
+-        int[] fpsRange =
+-                CameraUtil.getMaxPreviewFpsRange(mCameraCapabilities.getSupportedPreviewFpsRange());
+-        if (fpsRange.length > 0) {
++        int[] fpsRange;
++        if ("nikel".equals(Build.DEVICE)) {
++            // nikel: the MTK v1 HAL caps AE exposure at ~30 ms when the FPS
++            // range is fixed at [30,30], leaving low-light video dark. Use
++            // the lowest supported min with a 30 fps ceiling ([5,30]) so AE
++            // can lengthen exposure; bright scenes still run at 30 fps.
++            fpsRange = CameraUtil.getPhotoPreviewFpsRange(
++                    mCameraCapabilities.getSupportedPreviewFpsRange());
++        } else {
++            fpsRange = CameraUtil.getMaxPreviewFpsRange(
++                    mCameraCapabilities.getSupportedPreviewFpsRange());
++        }
++        if (fpsRange != null && fpsRange.length > 0) {
+             mCameraSettings.setPreviewFpsRange(fpsRange[0], fpsRange[1]);
+         } else {
+             mCameraSettings.setPreviewFrameRate(mProfile.videoFrameRate);
