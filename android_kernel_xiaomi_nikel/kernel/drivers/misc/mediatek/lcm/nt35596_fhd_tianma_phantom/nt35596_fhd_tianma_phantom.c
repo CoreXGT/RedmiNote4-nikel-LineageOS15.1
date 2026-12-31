@@ -16,12 +16,12 @@
  * Changes from the 3.10 source:
  *  - legacy mt_set_gpio_* / hard-coded GPIO numbers replaced by this driver's
  *    own pinctrl states (node "xiaomi,nikel-lcm-gpio" in nikel.dts), for
- *    reset, bias ENP/ENN and backlight enable - see the comment further down
+ *    reset and bias ENP/ENN - see the comment further down
  *  - TPS65132 bias chip bound through DT (compatible "mediatek,i2c_lcd_bias",
  *    i2c0 @ 0x3e) instead of i2c_register_board_info
- *  - KTD3116 low-brightness bit-bang (levels < 32) left out for the first boot:
- *    it needs microsecond GPIO timing, which pinctrl state switching cannot
- *    guarantee. Brightness below 32 is clamped to 32 until it is re-added.
+ *  - KTD3116 low-brightness bit-bang (levels < 32) restored on BL_EN GPIO50
+ *    with direct MT6797 GPIO access and microsecond delays (pinctrl state
+ *    switching cannot guarantee that timing)
  *  - compare_id: LK already picks the panel (lcm=1-nt35596_fhd_tianma_phantom);
  *    the kernel side only checks the NT35596 chip ID, not Xiaomi's ID pins.
  *  - LK-only code removed (this file is kernel-only).
@@ -36,6 +36,9 @@
 #include <linux/platform_device.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/err.h>
+#include <linux/spinlock.h>
+#include <mt-plat/mt_gpio.h>
+#include <mt-plat/mt_gpio_core.h>
 
 #include "lcm_drv.h"
 
@@ -92,7 +95,11 @@ static LCM_UTIL_FUNCS lcm_util;
  *
  * Pins (nikel stock DT): RST GPIO180, ENP GPIO87, ENN GPIO108, BL_EN GPIO50.
  * States come from the "xiaomi,nikel-lcm-gpio" node in nikel.dts.
+ * BL_EN is also driven directly through the GPIO controller for KTD3116
+ * ExpressWire timing (see lcm_setbacklight_cmdq).
  */
+#define NK_BL_GPIO	(50 | 0x80000000)
+
 enum nk_pin { NK_RST, NK_ENP, NK_ENN, NK_BL, NK_PIN_MAX };
 
 static const char * const nk_state_name[NK_PIN_MAX][2] = {
@@ -1485,33 +1492,118 @@ static unsigned int lcm_compare_id(void)
 	return buffer[0] == LCM_ID_NT35596;
 }
 
+/*
+ * KTD3116 ExpressWire on BL_EN (GPIO50), timings from Xiaomi's hennessy
+ * source: START 15 us, DATA 10 us, END low 15 us / high 350 us. The bit-bang
+ * runs with IRQs disabled so the pulses are not stretched by preemption.
+ */
+#define KTD3116_START_DELAY	15
+#define KTD3116_DATA_DELAY	10
+#define KTD3116_END_L_DELAY	15
+#define KTD3116_END_H_DELAY	350
+
+static DEFINE_SPINLOCK(ktd3116_lock);
+
+static void ktd3116_send_data(unsigned char data)
+{
+	unsigned long flags;
+	int i;
+
+	spin_lock_irqsave(&ktd3116_lock, flags);
+
+	mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ONE);
+	UDELAY(KTD3116_START_DELAY);
+
+	for (i = 7; i >= 0; i--) {
+		if (data & (1 << i)) {
+			mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ZERO);
+			UDELAY(KTD3116_DATA_DELAY);
+			mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ONE);
+			UDELAY(3 * KTD3116_DATA_DELAY);
+		} else {
+			mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ZERO);
+			UDELAY(3 * KTD3116_DATA_DELAY);
+			mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ONE);
+			UDELAY(KTD3116_DATA_DELAY);
+		}
+	}
+
+	mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ZERO);
+	UDELAY(KTD3116_END_L_DELAY);
+	mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ONE);
+	UDELAY(KTD3116_END_H_DELAY);
+
+	spin_unlock_irqrestore(&ktd3116_lock, flags);
+}
+
 static void lcm_setbacklight_cmdq(void *handle, unsigned int level)
 {
-	static unsigned int last_level = 0xffff;
+	/*
+	 * Mirror the stock state machine: skip duplicate requests, but allow the
+	 * first few repeated requests after a 0 -> nonzero transition through so
+	 * the brightness is re-applied after wake. The resume init table reloads
+	 * 0x51 = 0x20 (32), so ignoring the same level after resume would leave
+	 * a low-brightness setting stuck at 32.
+	 */
+	static unsigned int old_level;
+	static unsigned int prev_level;
+	static unsigned int prev_resume_level;
+	static unsigned int resume_flag;
+	static unsigned int same_value_num;
+	unsigned int value = level;
+	unsigned int data;
 
-	if (level == last_level)
+	if (value != 0 && prev_resume_level == 0)
+		resume_flag = 1;
+	prev_resume_level = value;
+
+	if (old_level != value) {
+		old_level = value;
+		same_value_num = 0;
+	} else if (resume_flag) {
+		same_value_num++;
+		if (same_value_num >= 3) {
+			resume_flag = 0;
+			same_value_num = 0;
+			return;
+		}
+	} else {
 		return;
-	last_level = level;
+	}
 
-	if (level == 0) {
-		nk_pin_set(NK_BL, 0);
+	if (value == 0 && prev_level == 0)
+		return;
+
+	mt_set_gpio_mode(NK_BL_GPIO, GPIO_MODE_00);
+	mt_set_gpio_dir(NK_BL_GPIO, GPIO_DIR_OUT);
+
+	if (value == 0) {
+		mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ZERO);
+		prev_level = 0;
 		lcm_backlight_level_setting[0].para_list[0] = 0;
 		PUSH(lcm_backlight_level_setting);
 		return;
 	}
 
-	/*
-	 * Stock clamps 1..3 to 3 and drives levels < 32 through the KTD3116
-	 * ExpressWire bit-bang on the BL_EN pin. Not ported yet (timing), so the
-	 * floor is 32 for now.
-	 */
-	if (level < 32)
-		level = 32;
-	if (level > 255)
-		level = 255;
+	/* Stock clamps levels 1..3 to 3 and levels above 255 to 255. */
+	if (value >= 1 && value <= 3)
+		value = 3;
+	else if (value > 255)
+		value = 255;
 
-	nk_pin_set(NK_BL, 1);
-	lcm_backlight_level_setting[0].para_list[0] = level;
+	if (value < 32) {
+		data = (32 - value) * 2;
+		ktd3116_send_data(data);
+		lcm_backlight_level_setting[0].para_list[0] = 32;
+	} else {
+		/* Leaving the low range must clear the KTD3116 attenuation. */
+		if (prev_level < 32)
+			ktd3116_send_data(0);
+		mt_set_gpio_out(NK_BL_GPIO, GPIO_OUT_ONE);
+		lcm_backlight_level_setting[0].para_list[0] = value;
+	}
+
+	prev_level = level;
 	PUSH(lcm_backlight_level_setting);
 }
 

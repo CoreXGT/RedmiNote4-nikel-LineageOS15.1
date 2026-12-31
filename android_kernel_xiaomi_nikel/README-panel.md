@@ -68,12 +68,18 @@ The TPS65132 bias chip is bound by this driver through nikel's DT node
 back after the first screen-off. Boot itself should still show a picture,
 because LK has already initialized the panel by then.
 
+## Backlight low-brightness path (KTD3116)
+
+Levels below 32 are no longer clamped: `lcm_setbacklight_cmdq()` drives the
+KTD3116 ExpressWire interface directly on BL_EN (GPIO50) with ~10 µs pulses
+and IRQs disabled, using the stock timing and the same resume re-apply state
+machine. The DCS brightness register stays at 32 while the KTD3116 attenuates
+from there. This is implemented from Xiaomi's `hennessy-l-oss` source and
+still needs confirmation on a Tianma unit (issue #8); the BOE unit cannot
+exercise this panel's callback.
+
 ## Known gaps (on purpose, first boot)
 
-- **Brightness below 32 is clamped to 32.** Stock drives low levels through a
-  KTD3116 backlight chip by bit-banging BL_EN (GPIO50) with ~10 µs pulses.
-  Pin-state switching can't guarantee that timing; this needs direct GPIO
-  access and comes later.
 - **CABC stays off** (no hook in SHIFT's `LCM_DRIVER`).
 - **`compare_id`** checks the NT35596 chip ID (0x96) only; LK has already
   chosen the panel when the kernel runs.
