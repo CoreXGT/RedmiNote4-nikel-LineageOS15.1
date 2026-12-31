@@ -179,6 +179,15 @@ FT5346 units; `nt35596_fhd_tianma_phantom_2` has no hardware test yet.
   (the one the maintainer's phone has been running). Needs a ROM
   rebuild to ship.
 
+## Status (V34)
+- Built-in Camera2 rear video no longer defaults to a broken UHD 4K
+  profile: the MTK v1 HAL advertises 4K in its CamcorderProfile, but 4K
+  recording fails with zero video samples and `MediaRecorder error ...
+  extra=-1007`, saving no file. The Camera2 app now treats
+  `QUALITY_2160P` as unsupported on nikel, so the default `large`
+  setting maps to HD 1080p and UHD 4K is removed from the video quality
+  list (BUGFIXES 50). Rear 1080p recording saves normally with audio.
+
 ## Status (V33)
 - Camera2 HDR is genuinely broken on this MTK v1 HAL: the HAL runs
   ZSD HDR fusion and encodes a JPEG, but reports completion with

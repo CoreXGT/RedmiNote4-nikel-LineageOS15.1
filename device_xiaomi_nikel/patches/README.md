@@ -101,3 +101,10 @@ Each file `patches/<path>/<name>.patch` is applied with `git apply` inside
   at fixed 30 fps, leaving Camera2 preview and photos ~2.3 EV darker
   than OpenCamera. Recording keeps the old tie-break for steady frame
   rate. See BUGFIXES section 48.
+- `packages/apps/Camera2/0003-nikel-cap-video-quality-at-1080p.patch`:
+  makes `SettingsUtil.isVideoQualitySupported()` reject
+  `CamcorderProfile.QUALITY_2160P` on nikel even though the MTK v1 HAL
+  advertises 4K. Recording 4K fails with zero video samples and
+  `MediaRecorder error ... extra=-1007`; skipping 4K makes the default
+  `large` quality resolve to 1080p and removes UHD 4K from the video
+  quality list. See BUGFIXES section 50.

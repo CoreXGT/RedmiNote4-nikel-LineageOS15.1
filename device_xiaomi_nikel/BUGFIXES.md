@@ -2055,3 +2055,51 @@ Camera2 patch 0001 on a fresh snapshot; the on-phone Camera1 diagnostic
 proved the missing standard callback. The built-in Camera2 UI change
 awaits the next ROM build/flash. The temporary diagnostic APK was
 uninstalled after testing and `/system` was left unchanged.
+
+## 50. Camera2 rear video recording fails in default UHD 4K mode (2026-12-31)
+
+**Symptom:** in the ROM's built-in `com.android.camera2`, rear video
+recording with the default quality ("UHD 4K") never saved a file: the
+recording UI started, then the recorder failed with no video output.
+Front video and all still photos worked. Switching Back camera video to
+"HD 1080p" made rear recording work: `VID_20261231_080758.mp4` was
+1920x1080 H.264, 144 frames over 4.9 s (~29.4 fps), with AAC audio.
+
+**Root cause:** the default back video quality is `large`
+(`Keys.KEY_VIDEO_QUALITY_BACK` gets `pref_video_quality_large`), and
+`SettingsUtil.getSelectedVideoQualities()` maps `large` to the first
+supported entry of `sVideoQualities`, which starts with
+`CamcorderProfile.QUALITY_2160P`. On nikel, `CamcorderProfile.hasProfile(0,
+QUALITY_2160P)` returns true because the MTK v1 HAL advertises 3840x2160
+in its video-size list, so the app picks 4K. The HAL/encoder combination
+cannot actually record 4K; during the 4K attempt (logcat):
+
+- `MPEG4Writer` configured a 43 Mbps 3840x2160 track;
+- `CameraSource: Failed to set video encoder format/dataspace ... due to
+  -74`;
+- the HAL logged `StreamingProcessor` stop / `Pmgr` error while starting
+  the recording path;
+- `MediaRecorder error. what=268435556. extra=-1007`, then
+  `CAM_VideoModule: stop fail`, and `MPEG4Writer` wrote zero recorded
+  samples (`The number of recorded samples is 0`); no file was saved.
+
+1080p rear recording works and was bright in normal room light (mean RGB
+~107.7, 103.5, 96.8), so the failure is specific to the unsupported 4K
+profile, not rear video in general.
+
+**Fix:**
+`patches/packages/apps/Camera2/0003-nikel-cap-video-quality-at-1080p.patch`
+makes `SettingsUtil.isVideoQualitySupported()` return false for
+`QUALITY_2160P` when `Build.DEVICE` is `nikel`. As a result the largest
+supported profile is 1080p, the default `large` setting selects 1080p,
+and "UHD 4K" is no longer listed in the Back camera video quality
+dialog. Existing installs that still have `large` saved automatically
+resolve to 1080p; no framework or vendor HAL change is needed.
+
+**Verification:** patch 0003 applies and reverses cleanly on a fresh
+Camera2 snapshot stacked after patches 0001 and 0002. Runtime
+verification on the phone
+awaits the next ROM build/flash: default rear video quality should be
+HD 1080p with UHD 4K absent from the dialog, and a rear 1080p recording
+should save with audio.
+

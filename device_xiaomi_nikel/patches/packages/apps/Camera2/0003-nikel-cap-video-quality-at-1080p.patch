@@ -1,0 +1,27 @@
+diff --git a/src/com/android/camera/settings/SettingsUtil.java b/src/com/android/camera/settings/SettingsUtil.java
+index 64fd8435d..6142f4846 100644
+--- a/src/com/android/camera/settings/SettingsUtil.java
++++ b/src/com/android/camera/settings/SettingsUtil.java
+@@ -21,6 +21,7 @@ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.content.res.Resources;
+ import android.media.CamcorderProfile;
++import android.os.Build;
+ import android.os.storage.StorageVolume;
+ import android.util.SparseArray;
+ 
+@@ -363,6 +364,14 @@ public class SettingsUtil {
+         if (!ApiHelper.isLOrHigher() && videoQuality == CamcorderProfile.QUALITY_2160P) {
+             return false;
+         }
++        // nikel: the MTK v1 HAL advertises a 4K CamcorderProfile but the
++        // encoder cannot record it (zero video samples, MediaRecorder
++        // error extra=-1007). Skip 4K so "large" maps to 1080p and UHD 4K
++        // is not offered in the video quality list.
++        if ("nikel".equals(Build.DEVICE)
++                && videoQuality == CamcorderProfile.QUALITY_2160P) {
++            return false;
++        }
+         return true;
+     }
+ 
